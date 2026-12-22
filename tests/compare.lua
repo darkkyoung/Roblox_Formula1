@@ -1,6 +1,7 @@
--- Optional same-integrator A/B check. Supply the v0.1 Dynamics.lua from its archived commit.
+-- Optional same-integrator A/B check. Supply both archived Dynamics.lua files from v0.1 and v0.2.
 -- Not an engine replay; shared planar geometry, load transfer and aero.
-local old=assert(arg[1],"Usage: texlua tests/compare.lua <v0.1 Dynamics.lua>")
+local old=assert(arg[1],"Usage: texlua tests/compare.lua <v0.1 Dynamics.lua> <v0.2 Dynamics.lua>")
+local second=assert(arg[2],"Provide the archived v0.2 Dynamics.lua; main now uses v0.3 arcade.")
 local function run(path,version,speed,hz)
     local d=dofile(path)
     local state=d.new()
@@ -51,7 +52,7 @@ local function run(path,version,speed,hz)
     return heading,peak,after,yawAfter
 end
 for _,speed in ipairs({90,120,200,270}) do
-    for version,path in ipairs({old,"src/Dynamics.lua"}) do
+    for version,path in ipairs({old,second}) do
         local h,p,b,r=run(path,version,speed,60)
         print(string.format("v0.%d %d km/h: heading@1s %.2f deg, peak body slip %.2f deg, release+0.5s slip %.2f deg/yaw %.2f deg/s",version,speed,h,p,b,r))
     end

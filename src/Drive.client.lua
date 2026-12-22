@@ -12,7 +12,6 @@ local function spawnFrame(p) return scene.frame(p)*CFrame.new(0,(d.height+.018)*
 local cam=workspace.CurrentCamera
 while not cam do run.RenderStepped:Wait() cam=workspace.CurrentCamera end
 cam.CameraType=Enum.CameraType.Scriptable
-workspace.Gravity=d.g*U
 lighting.ClockTime=15.4
 lighting.Brightness=2.2
 lighting.OutdoorAmbient=Color3.fromRGB(141,151,164)
@@ -21,17 +20,16 @@ lighting.FogStart=1200
 lighting.FogEnd=3500
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
-local road=scene.build(c)
+local road,barriers=scene.build(c)
 local draw=Body.build(scene,d)
-local rig=Rig.new(d,road,spawnFrame(c.points[1]))
+local rig=Rig.new(d,road,barriers,spawnFrame(c.points[1]))
 rig.capacity=d.boostSeconds
 local lap=c.new()
 local held={}
-local hud,heading
+local hud
 local previous=rig.root.Position/U
 local message,expiry="",0
 local highCam=false
-local flip=0
 local function toast(msg)
     message=msg
     expiry=os.clock()+2.1
@@ -50,8 +48,6 @@ local function reset(fresh)
     end
     rig:reset(spawnFrame(p),fresh)
     previous=rig.root.Position/U
-    heading=nil
-    flip=0
 end
 local function press(action,source)
     if action=="reset" then reset(false)
@@ -88,8 +84,7 @@ local wrong,missed=false,false
 run.PostSimulation:Connect(function(dt)
     local root=rig.root
     local pos=root.Position/U
-    if root.CFrame.UpVector.Y<.38 then flip=flip+dt else flip=0 end
-    if pos.Y< -3 or flip>1.45 then reset(false) return end
+    if not rig.grounded then reset(false) return end
     local index=lap.index
     if c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,rig.road) then
         rig.s.boost=d.boostSeconds
@@ -107,23 +102,9 @@ local delay,boostPull=0,0
 run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
     local cf=rig.root.CFrame
     draw(cf,rig.s,rig.wheels,rig.velocity,dt)
-    local flat=V(cf.LookVector.X,0,cf.LookVector.Z)
-    local yaw=math.atan2(flat.Z,flat.X)
-    local velocity=rig.root.AssemblyLinearVelocity/U
-    local travel=V(velocity.X,0,velocity.Z)
-    if travel.Magnitude>4 then
-        local moveYaw=math.atan2(travel.Z,travel.X)
-        local offset=(moveYaw-yaw+math.pi)%(2*math.pi)-math.pi
-        -- Stable chase frame: follow path more than chassis during modest slip.
-        -- Cap the look offset in a spin and avoid turning the camera backwards at rest.
-        local blend=math.clamp((travel.Magnitude-4)/12,0,1)*.67
-        yaw=yaw+math.clamp(offset,-math.rad(65),math.rad(65))*blend
-    end
-    if heading==nil then heading=yaw end
-    local delta=(yaw-heading+math.pi)%(2*math.pi)-math.pi
-    heading=heading+delta*(1-math.exp(-dt*9))
-    local front=V(math.cos(heading),0,math.sin(heading))
-    local lift=highCam and 4.8 or 3.1
+    -- No chase yaw delay: the view turns with the actual arcade heading.
+    local front=V(math.cos(rig.s.heading),0,math.sin(rig.s.heading))
+    local lift=highCam and 4.8 or 3.2
     boostPull=boostPull+((rig.s.firing and .75 or 0)-boostPull)*(1-math.exp(-dt*6))
     local back=(highCam and 10 or 8.2)+boostPull
     local view=cf.Position+(V(0,lift,0)-front*back)*U
@@ -143,7 +124,8 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif wrong then status="WRONG WAY"
         elseif missed then status=mobile and "MISSED GATE   /   RESET" or "MISSED GATE   /   PRESS R"
         elseif not lap.valid then status="PRACTICE   /   INVALID LAP"
-        elseif not rig.road then status="OFF TRACK" end
+        elseif not rig.road then status="OFF TRACK"
+        elseif rig.s.wall>0 then status="WALL CONTACT" end
         hud:update(rig,lap,{x=cf.Position.X/U,z=cf.Position.Z/U},status)
         delay=0
     end

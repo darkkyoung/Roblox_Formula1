@@ -49,8 +49,11 @@ function S.build(c)
     local road=Instance.new("Folder")
     road.Name="DriveSurfaces"
     road.Parent=world
+    local barriers=Instance.new("Folder")
+    barriers.Name="CollisionBarriers"
+    barriers.Parent=world
     local function at(f,x,y,z,w,h,d,tint,solid,mat,name)
-        return part(solid=="road" and road or world,name or "Detail",
+        return part(solid=="road" and road or solid==true and barriers or world,name or "Detail",
             f*CF(x*U,y*U,z*U),w,h,d,tint,solid~=nil,mat)
     end
     local base=CF(265*U,0,130*U)
@@ -181,6 +184,6 @@ function S.build(c)
         end
     end
     world.Parent=workspace
-    return road
+    return road,barriers
 end
 return S

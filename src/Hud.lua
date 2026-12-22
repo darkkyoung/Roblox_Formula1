@@ -83,8 +83,8 @@ function Hud.new(c,player,touch,button)
     box(map,mx-1,my-6,3,12,white)
     local dot=box(map,0,0,10,10,orange,0,6)
     local cp=label(map,13,85,220,21,"",14,white,mono,center)
-    local textPanel=panel(16,127,382,210,0,0,.04)
-    local debugText=label(textPanel,12,7,358,195,"",14,white,mono)
+    local textPanel=panel(16,127,350,141,0,0,.04)
+    local debugText=label(textPanel,12,7,326,127,"",14,white,mono)
     textPanel.Visible=false
     local hint=panel(0,20,310,36,.5,0,.12)
     local info=label(hint,0,0,310,36,"",15,white,nil,center)
@@ -149,16 +149,12 @@ function Hud.new(c,player,touch,button)
         hint.Visible=message~=nil
         info.Text=message or ""
         if textPanel.Visible then
-            local rows={string.format("V0.2   GAS %.0f  BRAKE %.0f  TURN %+d",s.gas,s.brake,s.turn),
-                string.format("STEER %+5.1f  BODY SLIP %+5.1f deg",math.deg(s.delta),math.deg(s.beta)),
-                string.format("YAW %+5.1f / %+5.1f deg/s (actual/aim)",math.deg(s.yaw),math.deg(s.yawTarget)),
-                string.format("LAT %.2fg / %.2fg   CONTACTS %d/4",s.ay/9.81,s.ayLimit/9.81,rig.contacts),
-                "    Fz N   Fx N   Fy N  SLIP  USE %"}
-            for i,w in ipairs(rig.wheels) do
-                rows[#rows+1]=string.format("%s %5.0f %6.0f %6.0f %5.1f %3.0f",({"FL","FR","RL","RR"})[i],
-                    w.fz,w.fx,w.fy,math.deg(w.slip),w.usage*100)
-            end
-            rows[#rows+1]=rig.wheels[1].material.." / "..rig.wheels[2].material.." / "..rig.wheels[3].material.." / "..rig.wheels[4].material
+            local rows={string.format("V0.3 ARCADE    GAS %.0f  BRAKE %.0f",s.gas,s.brake),
+                string.format("TURN %+d   YAW %+4.0f deg/s",s.turn,math.deg(s.yaw)),
+                string.format("SPEED %3.0f   LIMIT %3.0f km/h",s.speed*3.6,s.cap*3.6),
+                string.format("HEADING %+5.1f deg",math.deg(s.heading)),
+                string.format("SURFACE %-8s WALL %s",s.surface,s.wall>0 and "YES" or "NO"),
+                string.format("BOOST %s    GEAR %d",s.firing and "ON" or "OFF",s.gear)}
             debugText.Text=table.concat(rows,"\n")
         end
     end

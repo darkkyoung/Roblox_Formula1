@@ -68,7 +68,11 @@ end
 Instance={new=make}
 workspace={CurrentCamera={FieldOfView=70,ViewportSize=V(1440,900,0)},FindFirstChild=function() end}
 function workspace:Raycast(p,d)
-    if p.Y< -d.Y then return {Position=V(p.X,0,p.Z),Distance=p.Y,Normal=yy,Instance={Name="Asphalt"}} end
+    if p.Y< -d.Y and not self.noGround then return {Position=V(p.X,0,p.Z),Distance=p.Y,Normal=yy,Instance={Name=self.surface or "Asphalt"}} end
+end
+function workspace:Spherecast(p,r,dir,params)
+    assert(r>0 and dir.Magnitude>0 and params.FilterDescendantsInstances[1].Name=="CollisionBarriers")
+    if self.wall then return {Distance=0,Normal=V(-1,0,0),Instance={Name="Barrier"}} end
 end
 local run={PreSimulation=event(),PostSimulation=event(),BindToRenderStep=function(self,n,i,f) self.draw=f end}
 local input={KeyboardEnabled=true,TouchEnabled=false,InputBegan=event(),InputEnded=event(),WindowFocusReleased=event(),TextBoxFocused=event()}
@@ -136,5 +140,36 @@ key("Up",true) key("RightControl",true) frames()
 input.WindowFocusReleased.call()
 frames()
 assert(testRig.s.gas==0 and not testRig.s.firing)
+-- Verify actual integration at speed, wall stop/no penetration and loss-of-ground recovery.
+local r=testRig
+assert(r.root.Anchored and r.root.CanCollide==false)
+key("Up",true)
+for i=1,120 do run.PreSimulation.call(1/60) end
+assert(r.speed>15)
+local before=r.root.Position
+local heading=r.s.heading
+key("Right",true)
+run.PreSimulation.call(1/60)
+assert(r.s.heading>heading and r.s.yaw>0)
+key("Right",false)
+heading=r.s.heading
+before=r.root.Position
+run.PreSimulation.call(1/60)
+local movement=r.root.Position-before
+assert(r.s.heading==heading and math.abs(movement:Dot(r.root.CFrame.RightVector))<1e-7)
+workspace.wall=true before=r.root.Position
+run.PreSimulation.call(1/60)
+assert((r.root.Position-before).Magnitude<.00001 and r.s.wall>0 and r.speed<5)
+workspace.wall=false
+workspace.surface="Grass"
+run.PreSimulation.call(1/60)
+assert(not r.road and r.s.surface=="Grass")
+workspace.surface="Asphalt" workspace.noGround=true
+run.PreSimulation.call(1/60)
+assert(not r.grounded)
+workspace.noGround=false
+run.PostSimulation.call(1/60)
+assert(r.grounded and r.speed==0)
+key("Up",false)
 assert(counts.Asphalt==230 and counts.Tyre==24 and counts.Bodywork>30)
 print("PASS | scene + client mock",#parts,"parts",counts.Asphalt,"road segments",counts.Kerb,"kerbs")

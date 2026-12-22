@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = 'Formula-DrivingLab-v0.2.0'
+NAME = 'Formula-DrivingLab-v0.3.0'
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -95,7 +95,7 @@ assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.it
 assert len(list(parsed.findall(".//Item[@class='Part']")))>110
 zip_path=OUT/(NAME+'.zip')
 with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-    for path in [place,Path('docs/05_DRIVING_LAB_V02.md')]:
+    for path in [place,Path('docs/06_ARCADE_V03.md')]:
         info=zipfile.ZipInfo(path.name,date_time=(2026,12,22,0,0,0))
         info.compress_type=zipfile.ZIP_DEFLATED
         z.writestr(info,path.read_bytes())
