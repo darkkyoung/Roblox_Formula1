@@ -35,14 +35,19 @@ local function steer(s,kph,dt)
     -- Start every new tap and reversal at the same gain. Never turn on release.
     if s.turn*s.lastDir<=0 then s.press=0 end
     s.lastDir=s.turn
-    if s.turn==0 then return 0 end
+    if s.turn==0 then return 0,0 end
     local duration=curve(ramp,kph)
     local base=curve(initial,kph)
     local before=min(duration,s.press)
     s.press=min(duration,before+dt)
     -- Average the ramp over this time step, including a possible plateau.
     local gain=1-(1-base)*(1-(before+s.press)*.5/duration)*(s.press-before)/dt
-    return s.turn*gain
+    -- Keep the original command for all speed and corner-load calculations.
+    -- Soften brief corrections only. Blend back to full lock within the same ramp.
+    local raw=s.turn*gain
+    local t=math.min(1,(before+.5*dt)/duration)
+    local trim=.21*clamp((kph-45)/65,0,1)*(1-t)*(1-t)*(1+2*t)
+    return raw,raw*(1-trim)
 end
 local shifts={0,64,102,140,178,216,255,291,348}
 local surfaceSpeed={Asphalt=1,Apron=.98,Kerb=.94,Grass=.48,Gravel=.57}
@@ -72,7 +77,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     s.cap=(D.maxSpeed+(D.boostMaxSpeed-D.maxSpeed)*boostPart)*multiplier*(s.topFactor or 1)
     local old=s.speed
     local kph=old*3.6
-    local command=steer(s,kph,dt)
+    local command,yawCommand=steer(s,kph,dt)
     local steering=abs(command)
     -- Corner load affects speed only. Brief gaps bleed it off gradually,
     -- but a straight exit immediately gets full throttle and zero turn drag.
@@ -101,7 +106,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     s.rpm=(s.gear==1 and 3000 or 8100)+ratio*(s.gear==1 and 9000 or 3900)
     local rate=curve(turnRate,s.speed*3.6)
     if s.gas>0 and s.speed<2 then rate=max(rate,24) end
-    s.yaw=math.rad(rate)*command*(s.handling or 1)
+    s.yaw=math.rad(rate)*yawCommand*(s.handling or 1)
     s.heading=(s.heading+s.yaw*dt+math.pi)%(2*math.pi)-math.pi
     local visual=s.turn*math.rad(curve({0,27,50,24,120,16,200,9,350,6},s.speed*3.6))
     s.delta=s.delta+(visual-s.delta)*(1-math.exp(-dt*23))

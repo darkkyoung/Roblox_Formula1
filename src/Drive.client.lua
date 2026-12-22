@@ -171,9 +171,12 @@ local function chaseHeading(s,dt)
         lag=0
     elseif dt>0 then
         -- Integrate a linear heading change across the frame, including +/- pi.
-        local tau=options.high and .065 or .095
+        -- Let the nose rotate into view on a sustained bend. Recenter promptly
+        -- on release or an S-bend without carrying the old orbit into the next turn.
+        local returning=s.yaw==0 or change*lag<0
+        local tau=options.high and .065 or (returning and .09 or .145)
         local decay=math.exp(-dt/tau)
-        local limit=math.rad(options.high and 2.8 or 4.2)
+        local limit=math.rad(options.high and 2.8 or 6.4)
         lag=math.clamp(lag*decay+change*(1-decay)*tau/dt,-limit,limit)
     end
     followed,previousHeading=s,heading
@@ -203,7 +206,8 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     boostPull=boostPull+((rig.s.firing and 1 or 0)-boostPull)*(1-math.exp(-dt*7))
     local back=(options.high and 10.4 or 7.35)+boostPull
     local view=cf.Position+(V(0,lift,0)-behind*back)*U
-    local ahead=behind*.7+front*.3
+    -- Bias framing toward the turn, keeping the car on the outside of the image.
+    local ahead=options.high and (behind*.7+front*.3) or (behind*.42+front*.58)
     local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or .12,0))*U
     local target=60+math.clamp(rig.speed/90,0,1)*(options.high and 11 or 10)+boostPull*5
     if phase=="grid" or phase=="finish" then

@@ -229,13 +229,14 @@ for _,high in ipairs({false,true}) do
         key("X",true) key("P",true)
         local function drawAt(deg)
             local angle=(math.rad(deg)+math.pi)%(2*math.pi)-math.pi
+            r.s.yaw=((angle-r.s.heading+math.pi)%(2*math.pi)-math.pi)*hz
             r.s.heading=angle
             r.s.speed=160/3.6 r.speed=r.s.speed
             local p=r.root.Position
             r.root.CFrame=CFrame.lookAt(p,p+V(math.cos(angle),0,math.sin(angle)))
             run.draw(1/hz)
             assert(r.s.heading==angle)
-            assert(math.abs(cameraLag())<=(high and 2.801 or 4.201))
+            assert(math.abs(cameraLag())<=(high and 2.801 or 6.401))
         end
         drawAt(170)
         assert(math.abs(cameraLag())<.001)
@@ -244,11 +245,21 @@ for _,high in ipairs({false,true}) do
             assert(cameraLag()>0)
         end
         local lag=cameraLag()
-        assert(math.abs(lag-(high and 2.8 or 4.18))<.01)
+        assert(math.abs(lag-(high and 2.8 or 6.37))<.01)
+        -- Heading of the view should point into the bend relative to the orbit.
+        local function framing()
+            local look=workspace.CurrentCamera.CFrame.LookVector
+            return cameraLag()+math.deg((math.atan2(look.Z,look.X)-r.s.heading+math.pi)%(2*math.pi)-math.pi)
+        end
+        local offset=framing()
+        assert(math.abs(offset-(high and .31 or 1.59))<.02)
         for i=1,hz/2 do drawAt(214) end
         assert(math.abs(cameraLag())<.03)
         for i=1,hz/2 do drawAt(214-70*i/hz) end
-        assert(cameraLag()<-2.7)
+        assert(cameraLag()<-2.7 and framing()<0)
+        -- A direct reversal must cross center within 100 ms at 44 degrees/s.
+        for i=1,hz/10 do drawAt(179+44*i/hz) end
+        assert(cameraLag()>0 and framing()>0)
         key("R",true) run.draw(1/hz)
         assert(math.abs(cameraLag())<.001)
         print(string.format("PASS | camera high=%s %d Hz, %.2f deg orbit, wrap, release, reverse, recovery",tostring(high),hz,lag))
