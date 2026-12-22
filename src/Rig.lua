@@ -65,7 +65,7 @@ function Rig.new(d,road,barriers,frame)
                 if hit then
                     local distance=math.max(0,math.min(move.Magnitude,hit.Distance-d.collisionMargin*U))
                     move=move.Unit*distance
-                    d.hitWall(self.s)
+                    d.hitWall(self.s,hit.Normal.X,hit.Normal.Z)
                 end
                 pos=pos+move
             end

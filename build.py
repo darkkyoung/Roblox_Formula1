@@ -8,10 +8,11 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = 'Formula-DrivingLab-v0.3.0'
+NAME = 'Formula-BreakwaterGP-v1.0.0'
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
+subprocess.run([lua, 'tests/race.lua'], check=True)
 root = ET.Element('roblox', version='4', attrib={'xmlns:xmime':'http://www.w3.org/2005/05/xmlmime',
     'xmlns:xsi':'http://www.w3.org/2001/XMLSchema-instance'})
 for tag in ('null','nil'):
@@ -49,7 +50,7 @@ prop(world,'float','Gravity',9.81/.28)
 prop(world,'bool','StreamingEnabled','false')
 camera=add(world,'Camera')
 prop(world,'Ref','CurrentCamera',camera.get('referent'))
-prop(camera,'float','FieldOfView',63)
+prop(camera,'float','FieldOfView',47)
 preview=add(world,'Folder','StudioPreview')
 # Frozen starting grid for the editor. Play replaces this with the entire course and physical rig.
 with tempfile.TemporaryDirectory() as directory:
@@ -95,7 +96,7 @@ assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.it
 assert len(list(parsed.findall(".//Item[@class='Part']")))>110
 zip_path=OUT/(NAME+'.zip')
 with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-    for path in [place,Path('docs/06_ARCADE_V03.md')]:
+    for path in [place,Path('docs/07_BREAKWATER_GP.md')]:
         info=zipfile.ZipInfo(path.name,date_time=(2026,12,22,0,0,0))
         info.compress_type=zipfile.ZIP_DEFLATED
         z.writestr(info,path.read_bytes())

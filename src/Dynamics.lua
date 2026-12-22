@@ -45,7 +45,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     s.firing=used>0
     s.boost=max(0,s.boost-used)
     local boostPart=used/dt
-    s.cap=(D.maxSpeed+(D.boostMaxSpeed-D.maxSpeed)*boostPart)*multiplier
+    s.cap=(D.maxSpeed+(D.boostMaxSpeed-D.maxSpeed)*boostPart)*multiplier*(s.topFactor or 1)
     local old=s.speed
     local kph=old*3.6
     if s.brake>0 then
@@ -55,7 +55,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
         s.speed=max(s.cap,old-settle*dt)
         if s.gas==0 then s.speed=min(s.speed,max(0,old-(5+old*.075)*dt)) end
     elseif s.gas>0 then
-        local gain=curve(accel,kph)*(1+.35*boostPart)*s.gas
+        local gain=curve(accel,kph)*(1+.35*boostPart)*s.gas*(s.power or 1)
         s.speed=min(s.cap,old+gain*dt)
     else
         s.speed=max(0,old-(5+old*.075)*dt)
@@ -66,7 +66,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     -- Turn stops immediately on key release. Cosmetic wheel steering alone may ease.
     local rate=curve(turnRate,s.speed*3.6)
     if s.gas>0 and s.speed<2 then rate=max(rate,24) end -- manoeuvre off a wall at crawl speed
-    s.yaw=math.rad(rate)*s.turn
+    s.yaw=math.rad(rate)*s.turn*(s.handling or 1)
     s.heading=(s.heading+s.yaw*dt+math.pi)%(2*math.pi)-math.pi
     local visual=s.turn*math.rad(curve({0,27,50,24,120,16,200,9,350,6},s.speed*3.6))
     s.delta=s.delta+(visual-s.delta)*(1-math.exp(-dt*23))
@@ -74,8 +74,16 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     local distance=(old+s.speed)*.5*dt
     return math.cos(s.heading)*distance,math.sin(s.heading)*distance
 end
-function D.hitWall(s)
-    s.speed=s.speed*.18
+function D.hitWall(s,nx,nz)
+    -- Catch glancing impacts, then point just clear of the barrier.
+    local vx,vz=math.cos(s.heading),math.sin(s.heading)
+    local dot=nx and (vx*nx+vz*nz) or -1
+    if dot<0 and dot>-.94 then
+        s.heading=math.atan2(vz+(.10-dot)*nz,vx+(.10-dot)*nx)
+        s.speed=s.speed*(.93+.47*dot)
+    else
+        s.speed=s.speed*.18
+    end
     if s.speed<1 then s.speed=0 end
     s.wall=.45
 end

@@ -1,5 +1,5 @@
 -- Minimal Roblox geometry and event harness, for source-level smoke tests and edit preview.
--- This is not a solver. Only the first frame gets a flat-ground raycast substitute.
+-- This is not a solver. Ground checks use a flat raycast substitute.
 math.clamp=function(v,a,b) return math.max(a,math.min(v,b)) end
 local vec={}
 local function V(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},vec) end
@@ -56,7 +56,7 @@ PhysicalProperties={new=dummy}
 RaycastParams={new=dummy}
 local parts={}
 local function make(cls)
-    local it={ClassName=cls,Name=cls,InputBegan=event()}
+    local it={ClassName=cls,Name=cls,InputBegan=event(),Activated=event()}
     function it:PivotTo(f) self.frame=f end
     function it:GetVelocityAtPosition() return self.AssemblyLinearVelocity end
     if cls=="Part" then
@@ -81,9 +81,13 @@ local pack={WaitForChild=child}
 local services={RunService=run,Players={LocalPlayer={WaitForChild=child}},UserInputService=input,Lighting={},
     ReplicatedStorage={WaitForChild=function() return pack end}}
 game={GetService=function(_,k) return assert(services[k]) end}
-local testRig
+local testRig,session
 require=function(k)
     local module=dofile("src/"..k..".lua")
+    if k=="Race" then
+        local original=module.new
+        module.new=function(...) session=original(...) return session end
+    end
     if k=="Rig" then
         local original=module.new
         module.new=function(...) testRig=original(...) return testRig end
@@ -93,7 +97,7 @@ end
 dofile("src/Lab.server.lua")
 dofile("src/Drive.client.lua")
 local function frames()
-    for i=1,3 do run.PreSimulation.call(1/60) run.PostSimulation.call(1/60) run.draw(1/60) end
+    for i=1,3 do run.PreSimulation.call(1/60) run.draw(1/60) end
 end
 frames()
 local out=arg[1] and assert(io.open(arg[1],"w"))
@@ -118,6 +122,12 @@ local function key(name,down)
     local t={UserInputType="Keyboard",KeyCode={Name=name}}
     if down then input.InputBegan.call(t,false) else input.InputEnded.call(t) end
 end
+key("T",true) key("B",true) key("Return",true) frames()
+assert(not session.hard and session.pro and #session.bots==5)
+for i=1,190 do run.PreSimulation.call(1/60) end
+assert(session.elapsed>0)
+key("X",true) key("P",true) frames()
+assert(session.practice and #session.bots==0)
 key("W",true) key("Up",true) frames()
 assert(testRig.s.gas==1)
 key("W",false) frames()
@@ -136,7 +146,7 @@ assert(testRig.s.gas==0 and testRig.s.brake==0 and testRig.s.turn==0)
 for _,name in ipairs({"W","Space","D","C","H","R","X"}) do
     key(name,true) frames() key(name,false)
 end
-key("Up",true) key("RightControl",true) frames()
+key("P",true) key("Up",true) key("RightControl",true) frames()
 input.WindowFocusReleased.call()
 frames()
 assert(testRig.s.gas==0 and not testRig.s.firing)
@@ -167,9 +177,42 @@ assert(not r.road and r.s.surface=="Grass")
 workspace.surface="Asphalt" workspace.noGround=true
 run.PreSimulation.call(1/60)
 assert(not r.grounded)
+key("Up",false)
 workspace.noGround=false
-run.PostSimulation.call(1/60)
+run.PreSimulation.call(1/60)
 assert(r.grounded and r.speed==0)
 key("Up",false)
-assert(counts.Asphalt==230 and counts.Tyre==24 and counts.Bodywork>30)
+assert(counts.Asphalt==230 and counts.Tyre==144 and counts.Bodywork>30)
 print("PASS | scene + client mock",#parts,"parts",counts.Asphalt,"road segments",counts.Kerb,"kerbs")
+-- Exercise the race from lights to results using digital inputs alone on flat test ground.
+local track=dofile("src/Circuit.lua")
+local director=dofile("src/Race.lua")
+director.prepare(track)
+key("X",true) key("B",true) key("T",true) key("Up",true)
+assert(session.hard and not session.pro)
+local refills=0
+for i=1,60*300 do
+    local distance=session.progress
+    local goal=track.sample(distance+math.max(10,r.speed*.29))
+    local pos=r.root.Position*.28
+    local heading=math.atan2(goal.z-pos.Z,goal.x-pos.X)
+    local delta=(heading-r.s.heading+math.pi)%(2*math.pi)-math.pi
+    key("Right",delta>.009) key("Left",delta<-.009)
+    key("Down",r.speed>director.limit(track,distance+3)*.965)
+    key("Space",distance%track.length<450)
+    run.PreSimulation.call(1/60)
+    if i%120==0 then run.draw(1/30) end
+    if #session.records>refills then
+        refills=refills+1
+        assert(session.records[refills].valid and r.s.boost==r.capacity)
+    end
+    if session.finished then break end
+end
+run.draw(1/30)
+assert(session.finished and refills==3 and session.rank>=1 and session.rank<=6)
+local sum=0
+for _,entry in ipairs(session.records) do sum=sum+entry.time end
+assert(math.abs(sum-session.finished)<.001)
+print(string.format("PASS | keyboard mock, three laps in %.3fs, rank P%d, %d valid refills",sum,session.rank,refills))
+key("Return",true) frames()
+assert(not session.finished and #session.records==0 and session.elapsed==0 and session.rank==6)

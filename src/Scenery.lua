@@ -134,7 +134,7 @@ function S.build(c)
             at(f,side*12,3.9,.66,.44,5.3,.06,red)
         end
         panel(at(f,0,7.3,0,25.5,2.35,1.4,black),
-            s==0 and "BREAKWATER    /    START    +    FINISH" or "P    /    FORMULA     •     DRIVING LAB",white)
+            s==0 and "BREAKWATER    /    START    +    FINISH" or "PHILAMENT     /     FORMULA SERIES",white)
         at(f,0,6.04,0,25.5,.22,1.4,s==0 and red or teal)
     end
     -- Pit garages on the opening straight. Grandstands run along the sea wall.

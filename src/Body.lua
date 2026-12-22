@@ -6,7 +6,9 @@ local function pose(x,y,z) return CF(x*U,y*U,z*U) end
 local ink,carbon,paint,snow,orange="12171D","262F39","E63F25","F4ECE2","FF7131"
 local neon=Enum.Material.Neon
 local cylinder,sphere=Enum.PartType.Cylinder,Enum.PartType.Ball
-function Body.build(scene,d)
+function Body.build(scene,d,spec)
+    local paint=spec and spec.color or paint
+    local orange=spec and spec.color or orange
     local function model(name)
         local m=Instance.new("Model")
         m.Name=name
@@ -80,7 +82,7 @@ function Body.build(scene,d)
     logo.Size=UDim2.fromScale(1,1)
     logo.BackgroundTransparency=1
     logo.TextColor3=Color3.fromHex(snow)
-    logo.Text="F  O  R  M  U  L  A      /      0  1"
+    logo.Text=spec and spec.name or "P H I L A M E N T     /     0 1"
     logo.Font=Enum.Font.GothamBold
     logo.TextScaled=true
     logo.Parent=face
@@ -106,9 +108,20 @@ function Body.build(scene,d)
         end
         scene.part(m,"Marker",pose(side*(width*.5+.017),.298,0),.017,.026,.086,snow,false)
     end
+    local jets={}
+    if not spec then
+        for _,side in ipairs({-1,1}) do
+            local p=piece(.23*side,.34,2.42,.088,.09,1.13,"44E9FF",nil,nil,neon)
+            p.Transparency=1
+            jets[#jets+1]=p
+        end
+    end
     local spin=0
     return function(f,s,contacts,v,dt)
+        -- A small visual steering angle gives feedback while the path stays exact.
+        f=f*A(0,0,-s.delta*.065)
         shell:PivotTo(f)
+        for _,p in ipairs(jets) do p.Transparency=s.firing and .23 or 1 end
         lamp.Color=Color3.fromHex(s.brake>0 and "FF1608" or s.firing and "45FFF0" or "681C1B")
         spin=(spin-v*dt/d.radius)%(2*math.pi)
         for i=1,4 do

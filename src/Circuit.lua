@@ -68,7 +68,7 @@ end
 local count=math.ceil(C.length/37)
 for i=1,count do C.gates[i]=C.sample(C.length*i/count) end
 function C.new()
-    return {index=1,lap=1,time=0,running=false,best=nil,last=nil,valid=true,split=0}
+    return {gateCount=#C.gates,index=1,lap=1,time=0,running=false,best=nil,last=nil,valid=true,split=0}
 end
 function C.advance(state,dt,x0,z0,x1,z1,onRoad)
     if not state.running then return false end
