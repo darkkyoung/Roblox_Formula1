@@ -8,10 +8,11 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = 'Formula-BreakwaterGP-v1.0.0'
+NAME = 'Formula-BreakwaterGP-v1.0.1'
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
+subprocess.run([lua, 'tests/handling.lua'], check=True)
 subprocess.run([lua, 'tests/race.lua'], check=True)
 root = ET.Element('roblox', version='4', attrib={'xmlns:xmime':'http://www.w3.org/2005/05/xmlmime',
     'xmlns:xsi':'http://www.w3.org/2001/XMLSchema-instance'})
@@ -99,7 +100,10 @@ with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel
     for path in [place,Path('docs/07_BREAKWATER_GP.md')]:
         info=zipfile.ZipInfo(path.name,date_time=(2026,12,22,0,0,0))
         info.compress_type=zipfile.ZIP_DEFLATED
-        z.writestr(info,path.read_bytes())
+        data=path.read_bytes()
+        if path.suffix=='.md':
+            data=data.replace(b'v1.0.0',b'v1.0.1')
+        z.writestr(info,data)
 with zipfile.ZipFile(zip_path) as z:
     assert z.testzip() is None and z.read(place.name)==place.read_bytes()
 print('PASS |',place,place.stat().st_size,'bytes;',zip_path,zip_path.stat().st_size,'bytes')
