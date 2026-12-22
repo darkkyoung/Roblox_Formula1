@@ -1,5 +1,17 @@
 # PHILAMENT — Formula Racing
-> Roblox 포뮬러 레이싱 | 기획 단계 | 작업명: **Formula Racing** (미확정)
+> Roblox 포뮬러 레이싱 | Driving Lab v0.1.0 | 작업명: **Formula Racing** (미확정)
+
+## 첫 시승
+
+**[시승판 ZIP 다운로드](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.zip)** · [Studio 장소](dist/Formula-DrivingLab-v0.1.0.rbxlx) · [조작 및 테스트 안내](docs/04_TEST_DRIVE.md)
+
+ZIP을 풀고 `.rbxlx`를 Roblox Studio에서 연 뒤 **F5**를 누른다. W로 출발, A/D로 조향, S로 제동, Space로 부스트를 사용한다. R은 직전 게이트 복귀, X는 새 주행, C는 시점 전환, H는 바퀴별 계측이다.
+
+![Breakwater 출발선의 테스트 차량](docs/Breakwater.jpg)
+
+*게임 내 도형과 배치 데이터를 이용한 Blender 렌더. Studio 화면에서는 조명과 재질이 다르다.*
+
+첫 빌드는 단독 시승용이다. 로컬 수치 시험과 모의 실행을 거쳤으며 Studio 실주행은 확인 전이다.
 
 ## 프로젝트 목적
 - Galactic Racing 개발에 앞서, 지면을 달리는 차량의 주행 재미를 깊게 연구하고 검증한다.
@@ -16,6 +28,7 @@
 - [벤치마크 및 초기 기획 노트](docs/01_DISCOVERY.md)
 - [차량 성장 및 세팅](docs/02_PROGRESSION.md)
 - [차량 물리 및 Driving Lab 설계](docs/03_VEHICLE_PHYSICS.md)
+- [시승 방법과 검증 범위](docs/04_TEST_DRIVE.md)
   
 ## 의사결정 상태
 | 항목 | 상태 |
@@ -26,7 +39,7 @@
 | 주행 장르: 심케이드 (Simcade), NSGP를 주행 감각의 기준으로 삼음 | 소유자 방향 확정 |
 | 기본 조작: 가속, 제동, 좌/우 조향, 부스트; 자동 변속 | 방향 확정 |
 | 부스트 매 랩 충전 | 소유자 확정 |
-| 4점 Raycast + Roblox 강체 기반 주행 모델 | 기술 설계 제안 |
+| 4점 Raycast + Roblox 강체 기반 주행 모델 | 시승판 적용 |
 | 물리 모델·수치·키 배치·조작 보조 및 난이도 세부 설정 | 논의 중 |
 | 차량 시대: 현대 포뮬러 차량 우선 (구세대 도입은 보류) | 소유자 방향 확정 |
 | 게임 모드: 싱글 연습 / 멀티플레이 레이스 | 소유자 방향 확정 |
@@ -34,4 +47,4 @@
 | 퍽·기술 라이선스 검토, 멀티 세부 규칙·성장 수치·수익화 | 미정 |
 | 프로젝트 공식 명칭·비주얼 | 미정 |
 
-지금은 문서 및 논의 단계이며 구현이나 출시 범위를 확정하지 않는다. 대화로 결정된 사항은 확정/가설/미정으로 구분하여 갱신한다.
+시승판의 초기 설정은 테스트 대상이다. 대화로 결정된 사항은 확정/가설/미정으로 구분하여 갱신한다.

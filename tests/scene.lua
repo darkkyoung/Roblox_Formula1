@@ -1,0 +1,112 @@
+-- Minimal Roblox geometry and event harness, for source-level smoke tests and edit preview.
+-- This is not a solver. Only the first frame gets a flat-ground raycast substitute.
+math.clamp=function(v,a,b) return math.max(a,math.min(v,b)) end
+local vec={}
+local function V(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},vec) end
+vec.__add=function(a,b) return V(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
+vec.__sub=function(a,b) return V(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
+vec.__unm=function(a) return V(-a.X,-a.Y,-a.Z) end
+vec.__mul=function(a,b) return V(a.X*b,a.Y*b,a.Z*b) end
+vec.__div=function(a,b) return a*(1/b) end
+function vec:Cross(b) return V(self.Y*b.Z-self.Z*b.Y,self.Z*b.X-self.X*b.Z,self.X*b.Y-self.Y*b.X) end
+function vec:Dot(b) return self.X*b.X+self.Y*b.Y+self.Z*b.Z end
+vec.__index=function(a,k)
+    if k=="Unit" then return a/a.Magnitude elseif k=="Magnitude" then return math.sqrt(a:Dot(a)) else return vec[k] end
+end
+Vector3={new=V}
+local cf={}
+cf.__index=cf
+local function frame(p,x,y,z) return setmetatable({Position=p,RightVector=x,UpVector=y,LookVector=-z},cf) end
+local xx,yy,zz=V(1,0,0),V(0,1,0),V(0,0,1)
+function cf:vec(q) return self.RightVector*q.X+self.UpVector*q.Y-self.LookVector*q.Z end
+function cf:PointToWorldSpace(q) return self.Position+self:vec(q) end
+function cf:PointToObjectSpace(q)
+    q=q-self.Position
+    return V(q:Dot(self.RightVector),q:Dot(self.UpVector),-q:Dot(self.LookVector))
+end
+cf.__mul=function(a,b)
+    return frame(a:PointToWorldSpace(b.Position),a:vec(b.RightVector),a:vec(b.UpVector),a:vec(-b.LookVector))
+end
+CFrame={}
+function CFrame.new(x,y,z) return frame(type(x)=="table" and x or V(x,y,z),xx,yy,zz) end
+function CFrame.lookAt(p,q)
+    local f=(q-p).Unit
+    local x=f:Cross(yy).Unit
+    return frame(p,x,x:Cross(f),-f)
+end
+function CFrame.Angles(x,y,z)
+    local s,c=math.sin,math.cos
+    return frame(V(),xx,V(0,c(x),s(x)),V(0,-s(x),c(x)))*
+           frame(V(),V(c(y),0,-s(y)),yy,V(s(y),0,c(y)))*
+           frame(V(),V(c(z),s(z),0),V(-s(z),c(z),0),zz)
+end
+local function dummy(...) return {...} end
+local function event() return {Connect=function(self,f) self.call=f end} end
+local function enum() return setmetatable({},{__index=function(_,k) return k end}) end
+Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function() return enum() end})
+Color3={fromHex=function(c) assert(#c==6) return c end,fromRGB=dummy}
+UDim2={fromScale=dummy,fromOffset=dummy,new=dummy}
+UDim={new=dummy}
+Vector2={new=dummy}
+Random={new=function(seed)
+    local n=seed
+    return {NextNumber=function(_,a,b) n=n*48271%2147483647 return a+(b-a)*n/2147483647 end}
+end}
+PhysicalProperties={new=dummy}
+RaycastParams={new=dummy}
+local parts={}
+local function make(cls)
+    local it={ClassName=cls,Name=cls,InputBegan=event()}
+    function it:PivotTo(f) self.frame=f end
+    function it:GetVelocityAtPosition() return self.AssemblyLinearVelocity end
+    if cls=="Part" then
+        it.AssemblyMass=800/21.952
+        parts[#parts+1]=it
+    end
+    return setmetatable(it,{__index=function(t,k) if k=="Position" then return t.CFrame.Position end end})
+end
+Instance={new=make}
+workspace={CurrentCamera={FieldOfView=70,ViewportSize=V(1440,900,0)},FindFirstChild=function() end}
+function workspace:Raycast(p,d)
+    if p.Y< -d.Y then return {Position=V(p.X,0,p.Z),Distance=p.Y,Normal=yy,Instance={Name="Asphalt"}} end
+end
+local run={PreSimulation=event(),PostSimulation=event(),BindToRenderStep=function(self,n,i,f) self.draw=f end}
+local input={KeyboardEnabled=true,TouchEnabled=false,InputBegan=event(),InputEnded=event(),WindowFocusReleased=event(),TextBoxFocused=event()}
+local function child(_,k) return k end
+local pack={WaitForChild=child}
+local services={RunService=run,Players={LocalPlayer={WaitForChild=child}},UserInputService=input,Lighting={},
+    ReplicatedStorage={WaitForChild=function() return pack end}}
+game={GetService=function(_,k) return assert(services[k]) end}
+require=function(k) return dofile("src/"..k..".lua") end
+dofile("src/Lab.server.lua")
+dofile("src/Drive.client.lua")
+local function frames()
+    for i=1,3 do run.PreSimulation.call(1/60) run.PostSimulation.call(1/60) run.draw(1/60) end
+end
+frames()
+local out=arg[1] and assert(io.open(arg[1],"w"))
+local function row(name,col,shape,size,f)
+    local function flatten(v) return string.format("%.7g %.7g %.7g",v.X,v.Y,v.Z) end
+    if out then out:write(name," ",col," ",shape," ",flatten(size)," ",flatten(f.Position)," ",
+        flatten(f.RightVector)," ",flatten(f.UpVector)," ",flatten(-f.LookVector),"\n") end
+end
+row("Camera","000000","Camera",V(),workspace.CurrentCamera.CFrame)
+local counts={}
+for _,p in ipairs(parts) do
+    if p.Transparency~=1 then
+        local f=p.Parent.frame and p.Parent.frame*p.CFrame or p.CFrame
+        assert(math.abs(f.RightVector.Magnitude-1)<1e-5 and p.Size.X>0 and p.Size.Y>0 and p.Size.Z>0)
+        assert(math.max(p.Size.X,p.Size.Y,p.Size.Z)<2048)
+        row(p.Name,p.Color,p.Shape or "Block",p.Size,f)
+        counts[p.Name]=(counts[p.Name] or 0)+1
+    end
+end
+if out then out:close() end
+for _,key in ipairs({"W","Space","D","C","H","R","X"}) do
+    local t={UserInputType="Keyboard",KeyCode={Name=key}}
+    input.InputBegan.call(t,false)
+    frames()
+    input.InputEnded.call(t)
+end
+assert(counts.Asphalt==230 and counts.Tyre==24 and counts.Bodywork>30)
+print("PASS | scene + client mock",#parts,"parts",counts.Asphalt,"road segments",counts.Kerb,"kerbs")

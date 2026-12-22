@@ -1,0 +1,104 @@
+"""Build the standalone Studio place from source. Python 3 and Lua 5.3 / texlua."""
+import itertools
+from pathlib import Path
+from shutil import which
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+
+OUT = Path('dist')
+NAME = 'Formula-DrivingLab-v0.1.0'
+OUT.mkdir(exist_ok=True)
+lua = which('texlua') or which('lua5.3') or 'lua'
+subprocess.run([lua, 'tests/bench.lua'], check=True)
+root = ET.Element('roblox', version='4', attrib={'xmlns:xmime':'http://www.w3.org/2005/05/xmlmime',
+    'xmlns:xsi':'http://www.w3.org/2001/XMLSchema-instance'})
+for tag in ('null','nil'):
+    ET.SubElement(root,'External').text = tag
+ids = itertools.count(1)
+
+
+def prop(item,kind,name,value=None):
+    p = ET.SubElement(item.find('Properties'),kind,name=name)
+    if value is not None:
+        p.text = str(value)
+    return p
+
+
+def add(parent,cls,name=None):
+    node=ET.SubElement(parent,'Item',{'class':cls,'referent':'RBX%032X'%next(ids)})
+    ET.SubElement(node,'Properties')
+    prop(node,'string','Name',name or cls)
+    return node
+
+
+def vector(obj,kind,name,names,values):
+    field=prop(obj,kind,name)
+    for k,v in zip(names,values):
+        ET.SubElement(field,k).text='%.7g'%v
+
+
+def transform(obj,raw):
+    vec=raw[3:6]+[raw[6+i+3*j] for i in range(3) for j in range(3)]
+    vector(obj,'CoordinateFrame','CFrame',['X','Y','Z']+['R%d%d'%(i,j) for i in range(3) for j in range(3)],vec)
+
+
+world=add(root,'Workspace')
+prop(world,'float','Gravity',9.81/.28)
+prop(world,'bool','StreamingEnabled','false')
+camera=add(world,'Camera')
+prop(world,'Ref','CurrentCamera',camera.get('referent'))
+prop(camera,'float','FieldOfView',63)
+preview=add(world,'Folder','StudioPreview')
+# Frozen starting grid for the editor. Play replaces this with the entire course and physical rig.
+with tempfile.TemporaryDirectory() as directory:
+    table=Path(directory)/'scene.txt'
+    subprocess.run([lua,'tests/scene.lua',str(table)],check=True)
+    for line in table.read_text().splitlines():
+        name,col,shape,*v=line.split()
+        v=list(map(float,v))
+        if shape=='Camera':
+            transform(camera,v)
+            continue
+        if not (-65<v[3]<240 and abs(v[5])<135) and name!='Grass':
+            continue
+        p=add(preview,'Part',name)
+        prop(p,'bool','Anchored','true')
+        prop(p,'bool','CanCollide','false')
+        prop(p,'bool','CanTouch','false')
+        prop(p,'bool','CanQuery','false')
+        prop(p,'token','shape',{'Block':1,'Ball':0,'Cylinder':2}[shape])
+        prop(p,'token','Material',272)
+        prop(p,'Color3uint8','Color3uint8',int(col,16)|0xff000000)
+        prop(p,'token','TopSurface',0)
+        prop(p,'token','BottomSurface',0)
+        vector(p,'Vector3','size','XYZ',v[:3])
+        transform(p,v)
+rep=add(root,'ReplicatedStorage')
+mod=add(rep,'Folder','DrivingLab')
+server=add(root,'ServerScriptService')
+starter=add(add(root,'StarterPlayer'),'StarterPlayerScripts')
+for path in sorted(Path('src').glob('*.lua')):
+    cls,parent=('Script',server) if path.stem.endswith('.server') else (
+        ('LocalScript',starter) if path.stem.endswith('.client') else ('ModuleScript',mod))
+    script=add(parent,cls,path.name.split('.')[0])
+    prop(script,'ProtectedString','Source',path.read_text(encoding='utf-8'))
+    if cls!='ModuleScript': prop(script,'bool','Disabled','false')
+place=OUT/(NAME+'.rbxlx')
+ET.ElementTree(root).write(place,encoding='utf-8',xml_declaration=True)
+parsed=ET.parse(place)
+for path in Path('src').glob('*.lua'):
+    items=[item for item in parsed.iter('Item') if item.find('Properties/string').text==path.name.split('.')[0]]
+    assert len(items)==1 and items[0].find('Properties/ProtectedString').text==path.read_text(encoding='utf-8')
+assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
+assert len(list(parsed.findall(".//Item[@class='Part']")))>110
+zip_path=OUT/(NAME+'.zip')
+with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+    for path in [place,Path('docs/04_TEST_DRIVE.md')]:
+        info=zipfile.ZipInfo(path.name,date_time=(2026,12,22,0,0,0))
+        info.compress_type=zipfile.ZIP_DEFLATED
+        z.writestr(info,path.read_bytes())
+with zipfile.ZipFile(zip_path) as z:
+    assert z.testzip() is None and z.read(place.name)==place.read_bytes()
+print('PASS |',place,place.stat().st_size,'bytes;',zip_path,zip_path.stat().st_size,'bytes')
