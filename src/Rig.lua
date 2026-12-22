@@ -40,7 +40,7 @@ function Rig.new(d,road,f)
     local rp=RaycastParams.new()
     rp.FilterType=Enum.RaycastFilterType.Include
     rp.FilterDescendantsInstances={road}
-    local rig={root=root,wheels=wheels,s=d.new(),velocity=0,road=true,contacts=0}
+    local rig={root=root,wheels=wheels,s=d.new(),velocity=0,speed=0,road=true,contacts=0}
     local grip={Asphalt=d.dry,Apron=1.16,Kerb=1.05,Grass=.55,Gravel=.65}
     function rig:reset(frame,resetCharge)
         local old=self.s.boost
@@ -56,17 +56,24 @@ function Rig.new(d,road,f)
         root.AssemblyLinearVelocity=zero
         root.AssemblyAngularVelocity=zero
         self.velocity=0
+        self.speed=0
     end
     function rig:step(dt,gas,brake,turn,boost)
         if dt<=0 then return end
         local cf=root.CFrame
         local up=cf.UpVector
         local v=root.AssemblyLinearVelocity/U
-        local forward=v:Dot(cf.LookVector)
+        local flat=V(cf.LookVector.X,0,cf.LookVector.Z)
+        local forwardDir=flat.Magnitude>.01 and flat.Unit or cf.LookVector
+        local rightDir=forwardDir:Cross(V(0,1,0))
+        local forward,lateral=v:Dot(forwardDir),v:Dot(rightDir)
+        local yaw=-root.AssemblyAngularVelocity.Y
         local s=self.s
         local conversion=root.AssemblyMass/d.mass*U
         self.velocity=forward
+        self.speed=math.sqrt(v.X^2+v.Z^2)
         local hits,legal,rear=0,0,false
+        local loads,grips={},{}
         for i,w in ipairs(wheels) do
             local hit=workspace:Raycast(cf:PointToWorldSpace(w.origin),-up*d.rest*U,rp)
             if hit and hit.Normal:Dot(up)>.56 and hit.Normal.Y>.48 then
@@ -75,32 +82,40 @@ function Rig.new(d,road,f)
                 w.material=hit.Instance.Name
                 if w.material~="Grass" and w.material~="Gravel" then legal=legal+1 end
                 hits=hits+1
-                if i>2 then rear=true end
+                local velocity=root:GetVelocityAtPosition(hit.Position)/U
+                w.fz=d.load(w.length,velocity:Dot(hit.Normal),dt)
+                if i>2 and w.fz>10 then rear=true end
             else
                 w.hit=nil
                 w.length=d.rest
                 w.material="Air"
+                w.fz=0
             end
+            loads[i]=w.fz
+            grips[i]=grip[w.material] or 0
         end
         self.road=legal>=2
         self.contacts=hits
         d.step(s,dt,forward,rear,gas,brake,turn,boost)
-        local frontDirection=cf.LookVector*math.cos(s.delta)+cf.RightVector*math.sin(s.delta)
+        local commands=d.forces(s,dt,forward,lateral,yaw,loads,grips)
+        local steerDirection=cf.LookVector*math.cos(s.delta)+cf.RightVector*math.sin(s.delta)
         for i,w in ipairs(wheels) do
             local hit=w.hit
             if hit then
                 local n=hit.Normal
-                local direction=i<=2 and frontDirection or cf.LookVector
-                local lateral=direction:Cross(n).Unit
-                local rolling=n:Cross(lateral)
+                local side=forwardDir:Cross(n).Unit
+                local rolling=n:Cross(side)
                 local velocity=root:GetVelocityAtPosition(hit.Position)/U
-                w.fz=d.load(w.length,velocity:Dot(n),dt)
-                w.fx,w.fy,w.slip,w.usage=d.tire(s,i<=2,velocity:Dot(rolling),velocity:Dot(lateral),
-                    w.fz,grip[w.material] or d.dry,dt)
+                local steerSide=(i<=2 and steerDirection or cf.LookVector):Cross(n).Unit
+                local steerRoll=n:Cross(steerSide)
+                -- Wheel slip is a diagnostic only; allocator uses body-axis forces.
+                w.slip=math.atan2(velocity:Dot(steerSide),math.abs(velocity:Dot(steerRoll))+.5)
+                local q=commands[i]
+                w.fx,w.fy,w.usage=q.fx,q.fy,q.usage
                 w.act.Attachment0.Position=cf:PointToObjectSpace(hit.Position)
-                w.act.Force=(n*w.fz+rolling*w.fx+lateral*w.fy)*conversion
+                w.act.Force=(n*w.fz+rolling*w.fx+side*w.fy)*conversion
             else
-                w.fz,w.fx,w.fy,w.slip,w.usage=0,0,0,0,0
+                w.fx,w.fy,w.slip,w.usage=0,0,0,0
                 w.act.Force=zero
             end
         end

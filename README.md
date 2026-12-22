@@ -1,17 +1,20 @@
 # PHILAMENT — Formula Racing
-> Roblox 포뮬러 레이싱 | Driving Lab v0.1.0 | 작업명: **Formula Racing** (미확정)
+> Roblox 포뮬러 레이싱 | Driving Lab v0.2.0 | 작업명: **Formula Racing** (미확정)
 
-## 첫 시승
+## 다운로드 및 시승
 
-**[시승판 ZIP 다운로드](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.zip)** · [Studio 장소](dist/Formula-DrivingLab-v0.1.0.rbxlx) · [조작 및 테스트 안내](docs/04_TEST_DRIVE.md)
+| 버전 | 즉시 다운로드 | 용도 |
+|---|---|---|
+| **v0.2.0** | **[ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.2.0.zip)** · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.2.0.rbxlx) | 조향 및 접지 회복 개선 |
+| v0.1.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.rbxlx) | 비교용 원본 ([소스 스냅샷](https://github.com/darkkyoung/Roblox_Formula1/tree/d77a538d0454ce998a0b89e65844590f1bca43a6)) |
 
-ZIP을 풀고 `.rbxlx`를 Roblox Studio에서 연 뒤 **F5**를 누른다. W로 출발, A/D로 조향, S로 제동, Space로 부스트를 사용한다. R은 직전 게이트 복귀, X는 새 주행, C는 시점 전환, H는 바퀴별 계측이다.
+ZIP을 풀고 각 버전의 `.rbxlx`를 Roblox Studio에서 열어 **F5**. v0.2는 WASD/방향키, Space/Ctrl 부스트, R 복귀, X 새 주행, C 시점 전환, H 실시간 계측을 지원한다. v0.1은 이전 키 배치 유지. [v0.2 시승·설계·검증 안내](docs/05_DRIVING_LAB_V02.md).
 
 ![Breakwater 출발선의 테스트 차량](docs/Breakwater.jpg)
 
 *게임 내 도형과 배치 데이터를 이용한 Blender 렌더. Studio 화면에서는 조명과 재질이 다르다.*
 
-첫 빌드는 단독 시승용이다. 로컬 수치 시험과 모의 실행을 거쳤으며 Studio 실주행은 확인 전이다.
+두 빌드는 단독 시승용이다. v0.1의 소유자 시승과 참고 영상 피드백을 바탕으로 v0.2를 독립적으로 설계했다. v0.2는 로컬 수치 시험과 모의 실행을 거쳤으며 Studio 실주행은 확인 전이다.
 
 ## 프로젝트 목적
 - Galactic Racing 개발에 앞서, 지면을 달리는 차량의 주행 재미를 깊게 연구하고 검증한다.
@@ -28,7 +31,8 @@ ZIP을 풀고 `.rbxlx`를 Roblox Studio에서 연 뒤 **F5**를 누른다. W로 
 - [벤치마크 및 초기 기획 노트](docs/01_DISCOVERY.md)
 - [차량 성장 및 세팅](docs/02_PROGRESSION.md)
 - [차량 물리 및 Driving Lab 설계](docs/03_VEHICLE_PHYSICS.md)
-- [시승 방법과 검증 범위](docs/04_TEST_DRIVE.md)
+- [v0.1 시승 방법과 검증 범위](docs/04_TEST_DRIVE.md)
+- [v0.2 주행감 설계 및 시승 계획](docs/05_DRIVING_LAB_V02.md)
   
 ## 의사결정 상태
 | 항목 | 상태 |
@@ -39,7 +43,8 @@ ZIP을 풀고 `.rbxlx`를 Roblox Studio에서 연 뒤 **F5**를 누른다. W로 
 | 주행 장르: 심케이드 (Simcade), NSGP를 주행 감각의 기준으로 삼음 | 소유자 방향 확정 |
 | 기본 조작: 가속, 제동, 좌/우 조향, 부스트; 자동 변속 | 방향 확정 |
 | 부스트 매 랩 충전 | 소유자 확정 |
-| 4점 Raycast + Roblox 강체 기반 주행 모델 | 시승판 적용 |
+| 4점 Raycast + Roblox 강체 기반 주행 모델 | 양 버전 적용 |
+| 접지력 제한 조향·요 및 횡속도 보정, 수동 제동, 이동 방향 카메라 | v0.2 적용·시승 대기 |
 | 물리 모델·수치·키 배치·조작 보조 및 난이도 세부 설정 | 논의 중 |
 | 차량 시대: 현대 포뮬러 차량 우선 (구세대 도입은 보류) | 소유자 방향 확정 |
 | 게임 모드: 싱글 연습 / 멀티플레이 레이스 | 소유자 방향 확정 |

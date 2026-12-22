@@ -26,7 +26,7 @@ local draw=Body.build(scene,d)
 local rig=Rig.new(d,road,spawnFrame(c.points[1]))
 rig.capacity=d.boostSeconds
 local lap=c.new()
-local held,touches={},{}
+local held={}
 local hud,heading
 local previous=rig.root.Position/U
 local message,expiry="",0
@@ -53,34 +53,36 @@ local function reset(fresh)
     heading=nil
     flip=0
 end
-local function press(action)
+local function press(action,source)
     if action=="reset" then reset(false)
     elseif action=="new" then reset(true)
     elseif action=="debug" then hud:toggle()
     elseif action=="camera" then highCam=not highCam
-    elseif action then held[action]=true end
+    elseif action then held[source]=action end
 end
 local function beginTouch(t,a)
-    touches[t]=a
-    press(a)
+    press(a,t)
 end
 local mobile=input.TouchEnabled and not input.KeyboardEnabled
 hud=Hud.new(c,players.LocalPlayer,mobile,beginTouch)
-local keys={W="gas",S="brake",A="left",D="right",Space="boost",R="reset",X="new",H="debug",C="camera"}
+local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
+    Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera"}
 input.InputBegan:Connect(function(t,processed)
-    if not processed and t.UserInputType==Enum.UserInputType.Keyboard then press(keys[t.KeyCode.Name]) end
+    if not processed and t.UserInputType==Enum.UserInputType.Keyboard then press(keys[t.KeyCode.Name],t.KeyCode.Name) end
 end)
 input.InputEnded:Connect(function(t)
-    local a=touches[t] or keys[t.KeyCode.Name]
-    if a then held[a]=false end
-    touches[t]=nil
+    if t.UserInputType==Enum.UserInputType.Keyboard then held[t.KeyCode.Name]=nil else held[t]=nil end
 end)
-input.WindowFocusReleased:Connect(function() held={} touches={} end)
+input.WindowFocusReleased:Connect(function() held={} end)
 input.TextBoxFocused:Connect(function() held={} end)
-local function flag(a) return held[a] and 1 or 0 end
+local function flag(action)
+    for _,a in pairs(held) do if a==action then return 1 end end
+    return 0
+end
 run.PreSimulation:Connect(function(dt)
-    if held.gas then lap.running=true end
-    rig:step(dt,flag("gas"),flag("brake"),flag("right")-flag("left"),held.boost)
+    local gas,brake,boost=flag("gas"),flag("brake"),flag("boost")
+    if gas>0 then lap.running=true end
+    rig:step(dt,gas,brake,flag("right")-flag("left"),boost>0)
 end)
 local wrong,missed=false,false
 run.PostSimulation:Connect(function(dt)
@@ -101,18 +103,29 @@ run.PostSimulation:Connect(function(dt)
     missed=(dx*dx+dz*dz>60*60) or dx*g.dx+dz*g.dz < -2
     wrong=rig.velocity>4 and root.CFrame.LookVector:Dot(V(g.dx,0,g.dz))<-.27
 end)
-local delay=0
+local delay,boostPull=0,0
 run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
     local cf=rig.root.CFrame
     draw(cf,rig.s,rig.wheels,rig.velocity,dt)
     local flat=V(cf.LookVector.X,0,cf.LookVector.Z)
     local yaw=math.atan2(flat.Z,flat.X)
+    local velocity=rig.root.AssemblyLinearVelocity/U
+    local travel=V(velocity.X,0,velocity.Z)
+    if travel.Magnitude>4 then
+        local moveYaw=math.atan2(travel.Z,travel.X)
+        local offset=(moveYaw-yaw+math.pi)%(2*math.pi)-math.pi
+        -- Stable chase frame: follow path more than chassis during modest slip.
+        -- Cap the look offset in a spin and avoid turning the camera backwards at rest.
+        local blend=math.clamp((travel.Magnitude-4)/12,0,1)*.67
+        yaw=yaw+math.clamp(offset,-math.rad(65),math.rad(65))*blend
+    end
     if heading==nil then heading=yaw end
     local delta=(yaw-heading+math.pi)%(2*math.pi)-math.pi
-    heading=heading+delta*(1-math.exp(-dt*13))
+    heading=heading+delta*(1-math.exp(-dt*9))
     local front=V(math.cos(heading),0,math.sin(heading))
-    local lift=highCam and 4.5 or 2.32
-    local back=highCam and 9.5 or 7.55
+    local lift=highCam and 4.8 or 3.1
+    boostPull=boostPull+((rig.s.firing and .75 or 0)-boostPull)*(1-math.exp(-dt*6))
+    local back=(highCam and 10 or 8.2)+boostPull
     local view=cf.Position+(V(0,lift,0)-front*back)*U
     local aim=cf.Position+(front*(highCam and 5.7 or 8.5)+V(0,.16,0))*U
     cam=workspace.CurrentCamera
@@ -120,13 +133,13 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     cam.CameraType=Enum.CameraType.Scriptable
     cam.CFrame=CFrame.lookAt(view,aim)
     cam.Focus=cf
-    local target=63+math.clamp(rig.velocity/90,0,1)*10+(rig.s.firing and 5 or 0)
+    local target=63+math.clamp(rig.speed/90,0,1)*10+(rig.s.firing and 5 or 0)
     cam.FieldOfView=cam.FieldOfView+(target-cam.FieldOfView)*(1-math.exp(-dt*6))
     delay=delay+dt
     if delay>=1/45 then
         local status=nil
         if os.clock()<expiry then status=message
-        elseif not lap.running then status=mobile and "HOLD GAS TO DRIVE" or "PRESS W TO DRIVE"
+        elseif not lap.running then status=mobile and "HOLD GAS TO DRIVE" or "PRESS W / UP TO DRIVE"
         elseif wrong then status="WRONG WAY"
         elseif missed then status=mobile and "MISSED GATE   /   RESET" or "MISSED GATE   /   PRESS R"
         elseif not lap.valid then status="PRACTICE   /   INVALID LAP"

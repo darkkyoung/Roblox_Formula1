@@ -77,7 +77,15 @@ local pack={WaitForChild=child}
 local services={RunService=run,Players={LocalPlayer={WaitForChild=child}},UserInputService=input,Lighting={},
     ReplicatedStorage={WaitForChild=function() return pack end}}
 game={GetService=function(_,k) return assert(services[k]) end}
-require=function(k) return dofile("src/"..k..".lua") end
+local testRig
+require=function(k)
+    local module=dofile("src/"..k..".lua")
+    if k=="Rig" then
+        local original=module.new
+        module.new=function(...) testRig=original(...) return testRig end
+    end
+    return module
+end
 dofile("src/Lab.server.lua")
 dofile("src/Drive.client.lua")
 local function frames()
@@ -102,11 +110,31 @@ for _,p in ipairs(parts) do
     end
 end
 if out then out:close() end
-for _,key in ipairs({"W","Space","D","C","H","R","X"}) do
-    local t={UserInputType="Keyboard",KeyCode={Name=key}}
-    input.InputBegan.call(t,false)
-    frames()
-    input.InputEnded.call(t)
+local function key(name,down)
+    local t={UserInputType="Keyboard",KeyCode={Name=name}}
+    if down then input.InputBegan.call(t,false) else input.InputEnded.call(t) end
 end
+key("W",true) key("Up",true) frames()
+assert(testRig.s.gas==1)
+key("W",false) frames()
+assert(testRig.s.gas==1)
+key("LeftControl",true) frames()
+assert(testRig.s.firing)
+key("Right",true) frames()
+assert(testRig.s.turn==1 and testRig.s.delta>0)
+key("Left",true) frames()
+assert(testRig.s.turn==0)
+key("Down",true) frames()
+assert(testRig.s.gas==0 and testRig.s.brake==1 and not testRig.s.firing)
+key("Down",false) key("Left",false) key("Right",false) key("LeftControl",false) key("Up",false)
+frames()
+assert(testRig.s.gas==0 and testRig.s.brake==0 and testRig.s.turn==0)
+for _,name in ipairs({"W","Space","D","C","H","R","X"}) do
+    key(name,true) frames() key(name,false)
+end
+key("Up",true) key("RightControl",true) frames()
+input.WindowFocusReleased.call()
+frames()
+assert(testRig.s.gas==0 and not testRig.s.firing)
 assert(counts.Asphalt==230 and counts.Tyre==24 and counts.Bodywork>30)
 print("PASS | scene + client mock",#parts,"parts",counts.Asphalt,"road segments",counts.Kerb,"kerbs")

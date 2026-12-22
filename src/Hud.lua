@@ -83,16 +83,17 @@ function Hud.new(c,player,touch,button)
     box(map,mx-1,my-6,3,12,white)
     local dot=box(map,0,0,10,10,orange,0,6)
     local cp=label(map,13,85,220,21,"",14,white,mono,center)
-    local textPanel=panel(16,127,346,167,0,0,.04)
-    local debugText=label(textPanel,12,7,322,150,"",14,white,mono)
+    local textPanel=panel(16,127,382,210,0,0,.04)
+    local debugText=label(textPanel,12,7,358,195,"",14,white,mono)
     textPanel.Visible=false
     local hint=panel(0,20,310,36,.5,0,.12)
     local info=label(hint,0,0,310,36,"",15,white,nil,center)
     if not touch then
-        local keys=panel(16,-18,243,75,0,1,.22)
-        label(keys,12,5,223,21,"WASD   Drive     SPACE   Boost",14,white,mono)
-        label(keys,12,26,223,21,"R   Recover      X   Restart",14,dim,mono)
-        label(keys,12,47,223,21,"H   Telemetry    C   Camera",14,dim,mono)
+        local keys=panel(16,-18,278,94,0,1,.22)
+        label(keys,12,5,254,21,"WASD / ARROWS   Drive",14,white,mono)
+        label(keys,12,26,254,21,"SPACE / CTRL    Boost",14,white,mono)
+        label(keys,12,47,254,21,"R   Recover     X   Restart",14,dim,mono)
+        label(keys,12,68,254,21,"H   Telemetry   C   Camera",14,dim,mono)
     else
         local l=panel(12,-17,175,157,0,1,1)
         local r=panel(-12,-17,175,157,1,1,1)
@@ -129,7 +130,7 @@ function Hud.new(c,player,touch,button)
         local s=rig.s
         local pct=s.boost/rig.capacity
         gear.Text=tostring(s.gear)
-        speed.Text=tostring(math.floor(math.abs(rig.velocity)*3.6+.5))
+        speed.Text=tostring(math.floor(rig.speed*3.6+.5))
         rpm.Text=tostring(math.floor(s.rpm))
         for i,bar in ipairs(segments) do
             bar.BackgroundColor3=color(i<=s.rpm/12500*22 and (i>=20 and "FF4849" or i>16 and "FFAD4B" or mint) or "384550")
@@ -148,8 +149,10 @@ function Hud.new(c,player,touch,button)
         hint.Visible=message~=nil
         info.Text=message or ""
         if textPanel.Visible then
-            local rows={string.format("STEER %+5.1f    GAS %.0f   BRAKE %.0f",math.deg(s.delta),s.gas,s.brake),
-                string.format("MASS %3.0f kg    CONTACTS %d / 4",rig.root.AssemblyMass*21.952,rig.contacts),
+            local rows={string.format("V0.2   GAS %.0f  BRAKE %.0f  TURN %+d",s.gas,s.brake,s.turn),
+                string.format("STEER %+5.1f  BODY SLIP %+5.1f deg",math.deg(s.delta),math.deg(s.beta)),
+                string.format("YAW %+5.1f / %+5.1f deg/s (actual/aim)",math.deg(s.yaw),math.deg(s.yawTarget)),
+                string.format("LAT %.2fg / %.2fg   CONTACTS %d/4",s.ay/9.81,s.ayLimit/9.81,rig.contacts),
                 "    Fz N   Fx N   Fy N  SLIP  USE %"}
             for i,w in ipairs(rig.wheels) do
                 rows[#rows+1]=string.format("%s %5.0f %6.0f %6.0f %5.1f %3.0f",({"FL","FR","RL","RR"})[i],
