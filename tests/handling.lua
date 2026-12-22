@@ -45,3 +45,42 @@ for _,speed in ipairs({120,160,200,240}) do
     assert(s.yaw>0 and s.press<=1/120)
 end
 print("PASS | handling windows, tap, hold, mirrored input, release and reversal")
+
+-- Isolate the command response from the separate speed curve.
+for _,kph in ipairs({120,160,200,240}) do
+    local s=D.new()
+    local function pulse(dir,ticks)
+        local angle=0
+        for _=1,ticks do
+            s.speed=kph/3.6
+            D.step(s,1/120,1,0,dir,false,"Asphalt")
+            angle=angle+math.deg(s.yaw)/120
+        end
+        return angle
+    end
+    local first=pulse(1,12)
+    for _=1,2 do
+        assert(pulse(0,6)==0)
+        assert(math.abs(pulse(1,12)-first)<.001)
+    end
+    assert(math.abs(pulse(-1,12)+first)<.001)
+    print(string.format("%d km/h | three 100 ms taps at 50 ms gaps: %.2f deg each, mirrored reversal",kph,first))
+end
+
+-- At fixed total steering time, momentary key-up must not bypass corner drag.
+local shortest,longest=math.huge,0
+for _,n in ipairs({1,2,3,4,6,8,12}) do
+    local s=D.new()
+    s.speed=200/3.6
+    for _=1,n do
+        for i=1,240/n do
+            D.step(s,1/120,1,0,i<=216/n and 1 or 0,false,"Asphalt")
+            assert(s.brake==0)
+        end
+    end
+    local kph=s.speed*3.6
+    assert(kph>165 and kph<183 and math.deg(s.heading)>48)
+    shortest,longest=math.min(shortest,kph),math.max(longest,kph)
+    print(string.format("200 km/h | 1.8 s in %2d presses: %.2f km/h, %.2f deg",n,kph,math.deg(s.heading)))
+end
+assert(longest-shortest<4)

@@ -216,3 +216,41 @@ assert(math.abs(sum-session.finished)<.001)
 print(string.format("PASS | keyboard mock, three laps in %.3fs, rank P%d, %d valid refills",sum,session.rank,refills))
 key("Return",true) frames()
 assert(not session.finished and #session.records==0 and session.elapsed==0 and session.rank==6)
+
+-- Test the actual render callback with known heading changes, across the +/- pi seam.
+local function cameraLag()
+    local p=(r.root.Position-workspace.CurrentCamera.CFrame.Position)
+    return math.deg((r.s.heading-math.atan2(p.Z,p.X)+math.pi)%(2*math.pi)-math.pi)
+end
+key("C",true) -- Restore default after the input checks above.
+for _,high in ipairs({false,true}) do
+    if high then key("C",true) end
+    for _,hz in ipairs({30,60,120}) do
+        key("X",true) key("P",true)
+        local function drawAt(deg)
+            local angle=(math.rad(deg)+math.pi)%(2*math.pi)-math.pi
+            r.s.heading=angle
+            r.s.speed=160/3.6 r.speed=r.s.speed
+            local p=r.root.Position
+            r.root.CFrame=CFrame.lookAt(p,p+V(math.cos(angle),0,math.sin(angle)))
+            run.draw(1/hz)
+            assert(r.s.heading==angle)
+            assert(math.abs(cameraLag())<=(high and 2.801 or 4.201))
+        end
+        drawAt(170)
+        assert(math.abs(cameraLag())<.001)
+        for i=1,hz do
+            drawAt(170+44*i/hz)
+            assert(cameraLag()>0)
+        end
+        local lag=cameraLag()
+        assert(math.abs(lag-(high and 2.8 or 4.18))<.01)
+        for i=1,hz/2 do drawAt(214) end
+        assert(math.abs(cameraLag())<.03)
+        for i=1,hz/2 do drawAt(214-70*i/hz) end
+        assert(cameraLag()<-2.7)
+        key("R",true) run.draw(1/hz)
+        assert(math.abs(cameraLag())<.001)
+        print(string.format("PASS | camera high=%s %d Hz, %.2f deg orbit, wrap, release, reverse, recovery",tostring(high),hz,lag))
+    end
+end

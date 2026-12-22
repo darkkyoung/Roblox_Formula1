@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = 'Formula-BreakwaterGP-v1.0.1'
+NAME = 'Formula-BreakwaterGP-v1.1.0'
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -102,7 +102,7 @@ with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel
         info.compress_type=zipfile.ZIP_DEFLATED
         data=path.read_bytes()
         if path.suffix=='.md':
-            data=data.replace(b'v1.0.0',b'v1.0.1')
+            data=data.replace(b'v1.0.0',b'v1.1.0')
         z.writestr(info,data)
 with zipfile.ZipFile(zip_path) as z:
     assert z.testzip() is None and z.read(place.name)==place.read_bytes()

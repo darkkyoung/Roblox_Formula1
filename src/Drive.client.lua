@@ -161,6 +161,24 @@ run.PreSimulation:Connect(function(dt)
     simulate(math.min(.12,dt))
 end)
 local delay,boostPull=0,0
+-- Orbit around the current position. Only the view can trail the heading.
+local followed,previousHeading,lag=nil,0,0
+local function chaseHeading(s,dt)
+    local heading=s.heading
+    local change=(heading-previousHeading+math.pi)%(2*math.pi)-math.pi
+    if followed~=s or phase=="grid" or phase=="finish" or s.speed<1
+        or math.abs(change)>math.rad(14) or dt>.15 then
+        lag=0
+    elseif dt>0 then
+        -- Integrate a linear heading change across the frame, including +/- pi.
+        local tau=options.high and .065 or .095
+        local decay=math.exp(-dt/tau)
+        local limit=math.rad(options.high and 2.8 or 4.2)
+        lag=math.clamp(lag*decay+change*(1-decay)*tau/dt,-limit,limit)
+    end
+    followed,previousHeading=s,heading
+    return heading-lag
+end
 run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
     local cf=rig.root.CFrame
     draw(cf,rig.s,rig.wheels,rig.velocity,dt)
@@ -179,12 +197,15 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         end
     end
     local front=V(math.cos(rig.s.heading),0,math.sin(rig.s.heading))
-    local lift=options.high and 5.3 or 3.18
+    local angle=chaseHeading(rig.s,dt)
+    local behind=V(math.cos(angle),0,math.sin(angle))
+    local lift=options.high and 5.3 or 2.68
     boostPull=boostPull+((rig.s.firing and 1 or 0)-boostPull)*(1-math.exp(-dt*7))
-    local back=(options.high and 10.4 or 8.35)+boostPull
-    local view=cf.Position+(V(0,lift,0)-front*back)*U
-    local aim=cf.Position+(front*(options.high and 6 or 8.1)+V(0,.19,0))*U
-    local target=60+math.clamp(rig.speed/90,0,1)*11+boostPull*5
+    local back=(options.high and 10.4 or 7.35)+boostPull
+    local view=cf.Position+(V(0,lift,0)-behind*back)*U
+    local ahead=behind*.7+front*.3
+    local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or .12,0))*U
+    local target=60+math.clamp(rig.speed/90,0,1)*(options.high and 11 or 10)+boostPull*5
     if phase=="grid" or phase=="finish" then
         local side=cf.RightVector
         view=cf.Position+(front*4.7+side*(-4.6+math.sin(elapsed*.33)*.65)+V(0,1.45,0))*U

@@ -27,28 +27,22 @@ local cornerLoss={0,0,80,0,110,.4,130,2.8,145,5.7,160,8.2,185,10.4,210,10.7,260,
 local driveInTurn={0,1,65,.94,100,.74,125,.57,140,.55,165,.64,185,.68,205,.51,240,.48}
 local liftInTurn={0,0,100,1.1,125,1.55,155,2.15,185,2.5,215,1.4,250,.65}
 -- Degrees/s for a sustained press. Short corrections only use part of this rate.
-local turnRate={0,0,5,30,20,69,50,75,80,61,100,52,120,45.5,140,44,160,44,
-    180,42,200,38,220,34,240,31,280,26,320,22,350,20}
-local initial={0,1,60,.75,105,.54,150,.425,190,.36,240,.34}
-local ramp={0,.09,60,.14,105,.18,150,.21,190,.23,240,.25}
+local turnRate={0,0,5,30,20,69,50,74,80,60,100,51,120,45,140,44,160,44,
+    180,41.5,200,38.5,220,35.5,240,32,280,26,320,22,350,20}
+local initial={0,1,60,.70,105,.48,150,.34,190,.27,240,.24}
+local ramp={0,.08,60,.085,105,.095,150,.11,190,.115,240,.13}
 local function steer(s,kph,dt)
-    if s.turn==0 then
-        -- No rotation or lateral motion while released. A rapid same-key re-tap
-        -- can resume part-way through the ramp, avoiding a stutter in long bends.
-        s.press=max(0,s.press-.75*dt)
-        return 0
-    end
+    -- Start every new tap and reversal at the same gain. Never turn on release.
     if s.turn*s.lastDir<=0 then s.press=0 end
     s.lastDir=s.turn
+    if s.turn==0 then return 0 end
     local duration=curve(ramp,kph)
     local base=curve(initial,kph)
     local before=min(duration,s.press)
     s.press=min(duration,before+dt)
     -- Average the ramp over this time step, including a possible plateau.
     local gain=1-(1-base)*(1-(before+s.press)*.5/duration)*(s.press-before)/dt
-    local rate=curve(turnRate,kph)
-    if s.gas>0 and s.speed<2 then rate=max(rate,24) end
-    return math.rad(rate)*s.turn*gain*(s.handling or 1)
+    return s.turn*gain
 end
 local shifts={0,64,102,140,178,216,255,291,348}
 local surfaceSpeed={Asphalt=1,Apron=.98,Kerb=.94,Grass=.48,Gravel=.57}
@@ -60,7 +54,7 @@ local function gearFor(speed,current)
     return gear
 end
 function D.new()
-    return {speed=0,heading=0,press=0,lastDir=0,heldTime=0,turn=0,delta=0,gas=0,brake=0,boost=D.boostSeconds,
+    return {speed=0,heading=0,press=0,lastDir=0,load=0,turn=0,delta=0,gas=0,brake=0,boost=D.boostSeconds,
         firing=false,gear=1,rpm=3000,yaw=0,surface="Asphalt",cap=D.maxSpeed,wall=0}
 end
 function D.step(s,dt,gas,brake,turn,boost,surface)
@@ -78,11 +72,15 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     s.cap=(D.maxSpeed+(D.boostMaxSpeed-D.maxSpeed)*boostPart)*multiplier*(s.topFactor or 1)
     local old=s.speed
     local kph=old*3.6
-    if s.turn==0 then s.heldTime=0
-    elseif s.turn*s.lastDir<=0 then s.heldTime=dt
-    else s.heldTime=s.heldTime+dt end
-    local steering=0
-    if s.turn*s.lastDir>0 then steering=abs(s.turn)*min(1,s.press/curve(ramp,kph)) end
+    local command=steer(s,kph,dt)
+    local steering=abs(command)
+    -- Corner load affects speed only. Brief gaps bleed it off gradually,
+    -- but a straight exit immediately gets full throttle and zero turn drag.
+    local demand=.65*abs(s.turn)+.35*steering
+    s.load=s.load+(demand-s.load)*(1-math.exp(-dt/.32))
+    local u=clamp((s.load-.50)/.26,0,1)
+    local weight=u*u*(3-2*u)
+    local effort=abs(s.turn)*weight
     local lift=curve(coast,kph)+steering*curve(liftInTurn,kph)
     if s.brake>0 then
         s.speed=max(0,old-curve(braking,kph)*s.brake*dt)
@@ -91,9 +89,9 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
         s.speed=max(s.cap,old-settle*dt)
         if s.gas==0 then s.speed=min(s.speed,max(0,old-lift*dt)) end
     elseif s.gas>0 then
-        local corner=1-steering*(1-curve(driveInTurn,kph))
+        local corner=1-effort*(1-curve(driveInTurn,kph))
         local gain=corner*curve(accel,kph)*(1+.35*boostPart)*s.gas*(s.power or 1)
-        local loss=curve(cornerLoss,kph)*abs(s.turn)*clamp((s.heldTime-.19)/.28,0,1)
+        local loss=curve(cornerLoss,kph)*effort
         s.speed=clamp(old+(gain-loss)*dt,0,s.cap)
     else
         s.speed=max(0,old-lift*dt)
@@ -101,7 +99,9 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     s.gear=gearFor(s.speed,s.gear)
     local ratio=clamp((s.speed*3.6-shifts[s.gear])/(shifts[s.gear+1]-shifts[s.gear]),0,1)
     s.rpm=(s.gear==1 and 3000 or 8100)+ratio*(s.gear==1 and 9000 or 3900)
-    s.yaw=steer(s,s.speed*3.6,dt)
+    local rate=curve(turnRate,s.speed*3.6)
+    if s.gas>0 and s.speed<2 then rate=max(rate,24) end
+    s.yaw=math.rad(rate)*command*(s.handling or 1)
     s.heading=(s.heading+s.yaw*dt+math.pi)%(2*math.pi)-math.pi
     local visual=s.turn*math.rad(curve({0,27,50,24,120,16,200,9,350,6},s.speed*3.6))
     s.delta=s.delta+(visual-s.delta)*(1-math.exp(-dt*23))
