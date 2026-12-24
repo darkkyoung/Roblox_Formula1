@@ -84,3 +84,23 @@ for _,n in ipairs({1,2,3,4,6,8,12}) do
     print(string.format("200 km/h | 1.8 s in %2d presses: %.2f km/h, %.2f deg",n,kph,math.deg(s.heading)))
 end
 assert(longest-shortest<4)
+
+local function switch(gap,dir)
+    local s=D.new()
+    local function input(key,frames)
+        local angle=0
+        for i=1,frames do
+            s.speed=160/3.6
+            D.step(s,1/120,1,0,key,false,"Asphalt")
+            angle=angle+s.yaw/120
+        end
+        return math.deg(angle)
+    end
+    input(1,36)
+    assert(input(0,gap)==0)
+    return math.abs(input(dir,12))
+end
+local fresh=switch(12,-1)
+assert(switch(0,-1)>fresh and switch(6,-1)>fresh)
+assert(math.abs(switch(6,1)-fresh)<.001)
+print(string.format("PASS | 160 km/h, 100 ms reversal %.3f vs fresh %.3f deg",switch(6,-1),fresh))

@@ -1,7 +1,7 @@
 -- Lightweight speed guide and service strip for the flat Breakwater course.
 local FX={}
 local U=1/.28
-function FX.new(scene,c,Race)
+function FX.new(scene,c,line)
     local parent=Instance.new("Folder")
     parent.Name="Sprint markings"
     parent.Parent=workspace
@@ -23,23 +23,27 @@ function FX.new(scene,c,Race)
         strip[i]=p
     end
     local prev,active
+    local limits={}
+    local count=math.ceil(c.length/5)
+    local step=c.length/count
     return function(progress,speed,enabled)
         if not enabled then
             if active then for _,p in ipairs(strip) do p.Transparency=1 end end
             active=false
             return
         end
-        local base=math.floor(progress/5)*5
+        local base=math.floor(progress/step)
         if not active or prev~=base then
             for i,p in ipairs(strip) do
-                local d=base+i*5
-                p.CFrame=scene.frame(c.sample(d))*CFrame.new(0,.042*U,0)
+                local point=line((base+i)*step)
+                limits[i]=point.limit
+                p.CFrame=scene.frame(point)*CFrame.new(0,.042*U,0)
                 p.Transparency=.28+math.max(0,i-24)*.06
             end
             active=true prev=base
         end
         for i,p in ipairs(strip) do
-            local limit=Race.limit(c,base+i*5)
+            local limit=limits[i]
             local excess=speed-limit
             p.Color=Color3.fromHex(excess>2 and "FF5039" or excess>-3 and "FFBD36" or "53E3C5")
         end

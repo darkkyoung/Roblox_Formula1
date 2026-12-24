@@ -3,7 +3,7 @@
 local D={
     radius=.35,front=1.815,rear=1.485,track=1.60,height=.35,
     boostSeconds=5,maxSpeed=318/3.6,boostMaxSpeed=348/3.6,
-    collisionRadius=2.30,collisionMargin=.06,maxStep=1/120
+    collisionRadius=1.06,collisionMargin=.035,maxStep=1/120
 }
 local min,max,abs=math.min,math.max,math.abs
 local function clamp(x,a,b) return min(b,max(a,x)) end
@@ -31,23 +31,47 @@ local turnRate={0,0,5,30,20,69,50,74,80,60,100,51,120,45,140,44,160,44,
     180,41.5,200,38.5,220,35.5,240,32,280,26,320,22,350,20}
 local initial={0,1,60,.70,105,.48,150,.34,190,.27,240,.24}
 local ramp={0,.08,60,.085,105,.095,150,.11,190,.115,240,.13}
+-- Independent yaw envelope. Integrate smoothstep so the same tap has the
+-- same area across substep sizes. The original ramp still drives speed.
+local attack={0,1,60,.71,120,.53,160,.47,200,.405,240,.34,348,.28}
+local response={0,.09,120,.134,160,.14,200,.15,240,.16,348,.17}
+local function area(u)
+    if u>=1 then return u-.5 end
+    return u*u*u*(1-.5*u)
+end
+function D.turnRate(kph)
+    return math.rad(curve(turnRate,kph))
+end
 local function steer(s,kph,dt)
-    -- Start every new tap and reversal at the same gain. Never turn on release.
-    if s.turn*s.lastDir<=0 then s.press=0 end
+    -- Allow a few neutral frames between keys in a chicane. The car
+    -- never turns in neutral, and same-direction taps receive no bonus.
+    if s.turn*s.lastDir<=0 then
+        if s.lastDir~=0 then
+            s.reverseFrom=s.lastDir
+            s.reverseTime=s.held>=.15 and .065 or 0
+        end
+        s.quick=s.turn*(s.reverseFrom or 0)<0 and s.reverseTime>0
+        s.held=0
+        s.press=0
+    end
     s.lastDir=s.turn
-    if s.turn==0 then return 0,0 end
+    if s.turn==0 then
+        s.reverseTime=math.max(0,s.reverseTime-dt)
+        return 0,0
+    end
     local duration=curve(ramp,kph)
     local base=curve(initial,kph)
     local before=min(duration,s.press)
     s.press=min(duration,before+dt)
     -- Average the ramp over this time step, including a possible plateau.
     local gain=1-(1-base)*(1-(before+s.press)*.5/duration)*(s.press-before)/dt
-    -- Keep the original command for all speed and corner-load calculations.
-    -- Soften brief corrections only. Blend back to full lock within the same ramp.
-    local raw=s.turn*gain
-    local t=math.min(1,(before+.5*dt)/duration)
-    local trim=.21*clamp((kph-45)/65,0,1)*(1-t)*(1-t)*(1+2*t)
-    return raw,raw*(1-trim)
+    local age=s.held
+    s.held=math.min(.3,age+dt)
+    local span=curve(response,kph)*(s.quick and .72 or 1)
+    local first=math.min(1,curve(attack,kph)+(s.quick and .08 or 0))
+    local fraction=age>=span and 1 or clamp((area((age+dt)/span)-area(age/span))*span/dt,0,1)
+    local yawGain=fraction==1 and 1 or first+(1-first)*fraction
+    return s.turn*gain,s.turn*yawGain
 end
 local shifts={0,64,102,140,178,216,255,291,348}
 local surfaceSpeed={Asphalt=1,Apron=.98,Kerb=.94,Grass=.48,Gravel=.57}
@@ -59,7 +83,7 @@ local function gearFor(speed,current)
     return gear
 end
 function D.new()
-    return {speed=0,heading=0,press=0,lastDir=0,load=0,turn=0,delta=0,gas=0,brake=0,boost=D.boostSeconds,
+    return {speed=0,heading=0,press=0,lastDir=0,held=0,reverseTime=0,load=0,turn=0,delta=0,gas=0,brake=0,boost=D.boostSeconds,
         firing=false,gear=1,rpm=3000,yaw=0,surface="Asphalt",cap=D.maxSpeed,wall=0}
 end
 function D.step(s,dt,gas,brake,turn,boost,surface)
@@ -112,19 +136,47 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     s.delta=s.delta+(visual-s.delta)*(1-math.exp(-dt*23))
     s.wall=max(0,s.wall-dt)
     local distance=(old+s.speed)*.5*dt
-    return math.cos(s.heading)*distance,math.sin(s.heading)*distance
-end
-function D.hitWall(s,nx,nz)
-    -- Catch glancing impacts, then point just clear of the barrier.
-    local vx,vz=math.cos(s.heading),math.sin(s.heading)
-    local dot=nx and (vx*nx+vz*nz) or -1
-    if dot<0 and dot>-.94 then
-        s.heading=math.atan2(vz+(.10-dot)*nz,vx+(.10-dot)*nx)
-        s.speed=s.speed*(.93+.47*dot)
-    else
-        s.speed=s.speed*.18
+    -- During a hard impact the nose takes a fraction of a second to align
+    -- with the deflected velocity. There is no free-running angular momentum.
+    local travel=s.heading
+    if s.exitAngle then
+        local delta=(s.exitAngle-s.heading+math.pi)%(2*math.pi)-math.pi
+        local cap=math.rad(430)*dt
+        travel=s.exitAngle
+        s.heading=s.heading+clamp(delta,-cap,cap)
+        if abs(delta)<=cap then s.exitAngle=nil end
     end
-    if s.speed<1 then s.speed=0 end
+    return math.cos(travel)*distance,math.sin(travel)*distance
+end
+
+function D.hitWall(s,nx,nz,forwardX,forwardZ)
+    local angle=s.exitAngle or s.heading
+    local vx,vz=math.cos(angle),math.sin(angle)
+    if not nx then nx,nz=-vx,-vz end
+    local norm=math.sqrt(nx*nx+nz*nz)
+    if norm<.001 then return end
+    nx,nz=nx/norm,nz/norm
+    local impact=clamp(-(vx*nx+vz*nz),0,1)
+    if impact<=.00001 then return end
+    local tx,tz=-nz,nx
+    local along=vx*tx+vz*tz
+    -- Near square-on, use the barrier's course orientation to resolve the tie.
+    if abs(along)<.08 and forwardX then along=tx*forwardX+tz*forwardZ end
+    if along<0 then tx,tz=-tx,-tz end
+    local repeatTouch=s.wall>.31 and s.wallX and nx*s.wallX+nz*s.wallZ>.94
+    local tangent=math.sqrt(max(0,1-impact*impact))
+    local keep=math.sqrt((tangent*(.994-.16*impact^2))^2+(.12*impact)^2)
+    if repeatTouch and impact<.15 then keep=1-.15*impact end
+    s.speed=s.speed*keep
+    local clear=.022+.105*impact
+    local exit=math.atan2(tz+nz*clear,tx+nx*clear)
+    if impact<.18 then
+        s.heading=exit
+        s.exitAngle=nil
+    else
+        s.exitAngle=exit
+    end
+    s.wallX,s.wallZ=nx,nz
     s.wall=.45
 end
 return D

@@ -72,7 +72,7 @@ function workspace:Raycast(p,d)
 end
 function workspace:Spherecast(p,r,dir,params)
     assert(r>0 and dir.Magnitude>0 and params.FilterDescendantsInstances[1].Name=="CollisionBarriers")
-    if self.wall then return {Distance=0,Normal=V(-1,0,0),Instance={Name="Barrier"}} end
+    if self.wall then return {Distance=0,Normal=V(-1,0,0),Instance={Name="Barrier",CFrame=CFrame.lookAt(V(),zz)}} end
 end
 local run={PreSimulation=event(),PostSimulation=event(),BindToRenderStep=function(self,n,i,f) self.draw=f end}
 local input={KeyboardEnabled=true,TouchEnabled=false,InputBegan=event(),InputEnded=event(),WindowFocusReleased=event(),TextBoxFocused=event()}
@@ -169,7 +169,7 @@ local movement=r.root.Position-before
 assert(r.s.heading==heading and math.abs(movement:Dot(r.root.CFrame.RightVector))<1e-7)
 workspace.wall=true before=r.root.Position
 run.PreSimulation.call(1/60)
-assert((r.root.Position-before).Magnitude<.00001 and r.s.wall>0 and r.speed<5)
+assert(r.root.Position.X<=before.X+.00001 and r.s.wall>0 and r.speed<5)
 workspace.wall=false
 workspace.surface="Grass"
 run.PreSimulation.call(1/60)
@@ -265,3 +265,43 @@ for _,high in ipairs({false,true}) do
         print(string.format("PASS | camera high=%s %d Hz, %.2f deg orbit, wrap, release, reverse, recovery",tostring(high),hz,lag))
     end
 end
+
+-- A continuous plane on either side. Unlike the basic smoke stub, this checks
+-- the actual path and rejects initial overlap as a real shapecast would.
+for _,side in ipairs({-1,1}) do
+    local wall=15/.28
+    local part={CFrame=CFrame.lookAt(V(),xx)}
+    function workspace:Spherecast(p,radius,dir,params)
+        local gap=wall-side*p.Z-radius
+        assert(gap>=-.001,"overlap "..gap)
+        if dir.Z*side>gap and dir.Z*side>0 then
+            return {Distance=dir.Magnitude*gap/(dir.Z*side),Normal=zz*(-side),Instance=part}
+        end
+    end
+    for _,hz in ipairs({30,60,120}) do
+        local prev=1
+        for _,angle in ipairs({5,30,60,90}) do
+            r:reset(CFrame.lookAt(V(),xx),true)
+            r.s.heading=side*math.rad(angle)
+            r.s.speed=70
+            local keep
+            for i=1,4*hz do
+                local speed=r.s.speed
+                r:step(1/hz,1,0,0,false)
+                if r.s.wall>0 and not keep then keep=r.speed/speed end
+            end
+            assert(keep and keep<prev and keep>0)
+            assert(angle~=5 or keep>.95)
+            assert(angle~=90 or keep<.18)
+            assert(not r.s.exitAngle and r.root.CFrame.LookVector.X>.96 and side*r.root.Position.Z<wall-2/.28)
+            prev=keep
+        end
+        r:reset(CFrame.lookAt(V(0,0,side*13/.28),V(1,0,side*13/.28)),true)
+        r.s.speed=50
+        for _=1,hz*2 do r:step(1/hz,1,0,side,false) end
+        assert(r.root.Position.X*.28>70 and r.speed>32)
+        for _=1,hz do r:step(1/hz,1,0,-side,false) end
+        assert(r.root.Position.Z*.28*side<8)
+    end
+end
+print("PASS | both walls at 5/30/60/90 deg, scrape and steer away at 30/60/120 Hz")

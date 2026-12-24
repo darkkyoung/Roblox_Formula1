@@ -1,12 +1,13 @@
 # PHILAMENT — Formula Racing
-> Roblox 포뮬러 레이싱 | Breakwater GP v1.2.0 | 작업명 **Formula Racing** (미확정)
+> Roblox 포뮬러 레이싱 | Breakwater GP v1.3.0 | 작업명 **Formula Racing** (미확정)
 
 ## 다운로드 및 시승
 
-v1.2.0은 짧은 조향 입력의 회전량을 줄이고, 기본 추격 시점에서 코너 안쪽을 더 보여 준다. 지속 조향의 최대 회전 속도와 C 키의 높은 시점은 v1.1.0과 같다. 동일한 조작과 노면 조건에서 가속, 코너 감속, 제동, 자동 변속, 부스트가 기존과 일치하는지 빌드 시 v1.1.0 장소 파일과 비교한다. 실제 Studio 주행감은 테스트가 필요하다.
+v1.3.0은 짧은 키 입력과 연속 코너에서 조향 반응을 높였다. 벽을 스치면 접촉 각도에 따라 속도를 유지하며 지나간다. 새 유도선은 코너 안팎을 활용하며 G로 전환한다. 기본 가감속, 코너 감속, 변속, 부스트와 카메라는 v1.2.0을 유지한다. [시승 지점과 검증 범위](docs/08_HANDLING_V13.md)
 
 | 버전 | 즉시 다운로드 | 용도 |
 |---|---|---|
+| v1.3.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.3.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.3.0.rbxlx) | 조향 반응 · 벽 접촉 · 레이싱 라인 |
 | v1.2.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.2.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.2.0.rbxlx) | 짧은 조향 입력 정밀도 및 기본 추격 카메라 개선 |
 | v1.1.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.1.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.1.0.rbxlx) | v1.2 비교용 이전 버전 |
 | v1.0.1 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.0.1.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.0.1.rbxlx) | 이전 주행 버전 |
@@ -16,6 +17,8 @@ v1.2.0은 짧은 조향 입력의 회전량을 줄이고, 기본 추격 시점�
 | v0.1.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.rbxlx) | 초기 강체 실험 ([소스](https://github.com/darkkyoung/Roblox_Formula1/tree/d77a538d0454ce998a0b89e65844590f1bca43a6)) |
 
 ZIP을 풀고 `.rbxlx`를 Roblox Studio로 열어 **F5**를 누른다. **↑**를 누른 채로 출발하거나 **P**로 혼자 연습한다. 방향키로 가속·제동·좌우 조향, Ctrl 또는 Space로 부스트를 쓴다. R은 복귀, X는 메뉴다.
+
+![첫 우회전과 헤어핀에서의 v1.2 중앙선과 v1.3 레이싱 라인 비교](docs/BreakwaterLine-v1.3.png)
 
 [경기 규칙과 조작 안내](docs/07_BREAKWATER_GP.md) · [이전 v0.3 소스](https://github.com/darkkyoung/Roblox_Formula1/tree/96533e92e3e5eb71fb05de011ede5f10787cf2a5)
 

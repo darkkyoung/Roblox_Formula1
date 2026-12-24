@@ -1,4 +1,4 @@
--- Compare against the actual v1.1.0 module extracted by build.py.
+-- Compare against the actual v1.2.0 module extracted by build.py.
 local old=dofile(assert(arg[1]))
 local new=dofile("src/Dynamics.lua")
 local samples=0
@@ -24,13 +24,16 @@ for _,hz in ipairs({30,60,120,144}) do
                 for _,field in ipairs(fields) do
                     assert(a[field]==b[field],string.format("%s differs at %d Hz, t=%.4f",field,hz,t))
                 end
-                if turn==0 or (t>1.2 and t<3) or (t>3.2 and t<5) then assert(a.yaw==b.yaw) end
+                if turn==0 then assert(a.yaw==0 and b.yaw==0) end
+                if (t>1.2 and t<3) or (t>3.2 and t<5) then
+                    assert(math.abs(a.yaw-b.yaw)<.0001)
+                end
                 samples=samples+1
             end
         end
     end
 end
-print("PASS | v1.1.0 speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")
+print("PASS | v1.2.0 speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")
 for _,speed in ipairs({120,160,200,240}) do
     for _,ticks in ipairs({6,12,120}) do
         local function angle(d)
@@ -46,7 +49,7 @@ for _,speed in ipairs({120,160,200,240}) do
         if ticks==120 then
             assert(rate==newRate and second>first*.99)
         else
-            assert(second>first*.79 and second<first*.93)
+            assert(second>first and second<first*1.85)
         end
         print(string.format("%d km/h, %d ms | %.3f -> %.3f deg",speed,ticks*1000/120,first,second))
     end

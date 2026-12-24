@@ -21,7 +21,9 @@ lighting.FogEnd=3500
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
 local road,barriers=scene.build(c)
-local guide=get("TrackFX").new(scene,c,Race)
+local Line=get("RacingLine")
+local line=Line.new(c,get("LinePoints"),d)
+local guide=get("TrackFX").new(scene,c,line)
 local motor=get("Motor").new()
 local draw=Body.build(scene,d)
 local rig=Rig.new(d,road,barriers,spawnFrame(c.points[1]))
@@ -228,7 +230,8 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     if delay>=1/60 then
         delay=0
         local active=phase=="race" or phase=="practice"
-        guide(a.progress,rig.speed,options.line and active)
+        local station=Line.station(c,a.progress,cf.Position.X/U,cf.Position.Z/U)
+        guide(station,rig.speed,options.line and active)
         local status
         if a.pit>0 then status=string.format("TYRE CHANGE   %.1f",a.pit)
         elseif elapsed<expiry then status=message
