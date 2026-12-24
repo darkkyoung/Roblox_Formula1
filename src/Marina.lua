@@ -1,0 +1,218 @@
+-- Breakwater | harbour front. All local geometry. Props outside the legal
+-- footprint never participate in surface queries or wall resolution.
+local Marina={}
+local U=1/.28
+local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
+local ink,navy,salt,alloy,red,aqua="10202C","203848","F2EFE1","A7BABE","FA4B26","14C6BC"
+local light,glass,brass="DFE8E5","315365","FFC350"
+local concrete,metal=Enum.Material.Concrete,Enum.Material.Metal
+local function pose(f,x,y,z) return f*CF(x*U,y*U,z*U) end
+function Marina.build(scene,c,world,panel)
+    local start=scene.frame(c.points[1])
+    local function block(f,x,y,z,w,h,l,tint,name,angle,mat,shape)
+        return scene.part(world,name or "Port",pose(f,x,y,z)*(angle or CF()),w,h,l,tint,false,mat,shape)
+    end
+    local function strut(f,x,y,z,a,b,d,size,tint)
+        local p,q=pose(f,x,y,z).Position,pose(f,a,b,d).Position
+        local part=scene.part(world,"Beam",CFrame.lookAt((p+q)/2,q),size,size,(q-p).Magnitude/U,tint,false,metal)
+        part.CastShadow=size>.13
+    end
+    local function sign(f,x,y,z,w,h,angle,tint,words,fg)
+        local p=block(f,x,y,z,w,h,.07,tint,"Sign",A(0,angle,0))
+        panel(p,words,fg)
+        return p
+    end
+    local lights={}
+    local function bridge(station,title,main)
+        local f=scene.frame(c.sample(station))
+        for _,k in ipairs({-1,1}) do
+            local x=15.84*k
+            block(f,x,3.75,0,.92,7.72,1.72,navy,"Pylon",nil,metal)
+            block(f,x,3.42,.91,.24,6.92,.1,main and red or aqua)
+            strut(f,x,4,.68,k*12.88,6.56,.68,.34,navy)
+            strut(f,x,4,-.68,k*12.88,6.56,-.68,.34,navy)
+        end
+        block(f,0,7.86,0,33,3.18,1.63,ink,"Bridge")
+        block(f,0,6.26,0,33,.14,1.68,main and red or aqua)
+        block(f,0,9.47,0,33,.12,1.67,salt)
+        sign(f,0,7.92,.84,16.25,2.06,0,ink,title,salt)
+        for _,k in ipairs({-1,1}) do
+            for b=0,2 do
+                block(f,k*12.35+b*.96,7.86,.86,.66,2.95,.076,({red,salt,aqua})[b+1],
+                    "Bands",A(0,0,-.32))
+            end
+        end
+        if main then
+            block(f,0,5.52,.04,5.8,1.45,.78,ink)
+            for i=-2,2 do
+                for j=1,2 do
+                    local p=block(f,i*1.08,4.59+j*.61,.47,.16,.5,.5,"401D21","Signal",
+                        A(0,math.pi/2,0),Enum.Material.Neon,Enum.PartType.Cylinder)
+                    lights[#lights+1]=p
+                end
+            end
+        end
+    end
+    bridge(55,"BREAKWATER   GP",true)
+    bridge(435,"MARINA   STRAIGHT",false)
+    bridge(1245,"PHILAMENT",false)
+    bridge(1790,"NORTH   QUAY",false)
+
+    -- Twelve numbered garages, recessed bay doors and a long tinted skybox.
+    for j=0,11 do
+        local z=79-j*14.4
+        local team=({red,aqua,brass,"498BE4","F76045","49BF96"})[math.floor(j/2)+1]
+        block(start,25.25,4.95,z,16,10.1,14.37,light,"Garage",nil,concrete)
+        block(start,17.13,2.33,z,.46,4.45,13.68,ink,"Garage")
+        block(start,16.85,2.14,z,.19,4.24,11.84,"354956","Bay",nil,metal)
+        block(start,16.72,3.91,z,.12,.22,11.64,team)
+        block(start,16.75,7.16,z,1.96,3.5,14.28,glass,"Glazing").Reflectance=.17
+        block(start,16.55,5.28,z,2.91,.58,14.39,salt,"Canopy")
+        block(start,15.08,5.28,z,.095,.47,14.4,team)
+        block(start,23.3,10.11,z,17.4,.48,14.32,navy,"Canopy")
+        block(start,14.54,10.14,z,.23,.58,14.33,salt)
+        for a=-1,1 do block(start,15.71,7.22,z+a*4.76,.19,3.24,.17,alloy) end
+        sign(start,16.47,2.82,z+6.36,1.34,1.35,-math.pi/2,team,string.format("%02d",j+1),ink)
+        strut(start,15.05,5.63,z+6.94,15.71,9.9,z+5.18,.24,salt)
+    end
+    -- Control tower at pit exit. A stepped promenade with a horizontal beacon.
+    for k=0,4 do
+        local y=2.54+k*4.55
+        block(start,26.9,y,-102,17+1.65*k,4.48,15+1.32*k,k<2 and alloy or glass,"Tower").Reflectance=.12
+        block(start,26.9,y+2.12,-102,18.1+1.65*k,.51,16+1.32*k,k==4 and red or salt,"Tower")
+    end
+    block(start,27,24.2,-102,.23,6.9,.23,alloy)
+    sign(start,26.9,17.08,-91.93,16.3,2.38,0,navy,"PHILAMENT",salt)
+
+    -- Raked spectator stands, paired cantilevers, cladding and seat blocks.
+    local colours={aqua,navy,"E06242","5E93AB","C8D3C6","235169","B77C58","217F88"}
+    local function grandstand(f,bank,count)
+        for j=0,count-1 do
+            local z=bank-28*j
+            for i=0,6 do
+                local x=-17.35-i*1.94
+                local h=2.14+i*1.06
+                block(f,x,h/2-.12,z,1.95,h,27.92,i%2==0 and alloy or "708C99","Tier",nil,concrete)
+                block(f,x-.11,h+.23,z,1.17,.68,27.45,colours[(i*3+j)%#colours+1],"Seats")
+                -- Alternate stretches of filled seats under the canopy.
+                for k=-1,1 do
+                    block(f,x+.19,h+.61,z+8.83*k+.6*math.cos(i+j),.59,.80,4.12+(i*2+j+k)%5,
+                        colours[(i+j*3+k*2)%#colours+1],"Crowd")
+                end
+            end
+            block(f,-31.1,7.47,z,.94,15.11,27.97,navy,"Stand")
+            block(f,-23.18,13.91,z,20.87,.44,27.94,salt,"Canopy",A(0,0,-.115))
+            block(f,-12.84,12.72,z,.27,.72,27.91,navy)
+            block(f,-12.68,12.63,z,.12,.23,27.88,aqua)
+            for _,k in ipairs({-1,1}) do
+                local dz=z+k*11.79
+                block(f,-31,8.44,dz,.51,17.05,.51,alloy)
+                strut(f,-30.87,16.81,dz,-13.01,12.97,dz,.24,alloy)
+                strut(f,-30.94,11.18,dz,-16.56,12.90,dz,.35,navy)
+            end
+        end
+    end
+    grandstand(start,64,7)
+    grandstand(scene.frame(c.sample(529)),13,3)
+    grandstand(scene.frame(c.sample(1863)),20,3)
+    -- Long runoff sightlines, wire rails and low sponsor rails. Keep everything
+    -- outside the body sweep, including the wall test at x=135.
+    for _,k in ipairs({-1,1}) do
+        for j=0,16 do
+            local z=91-j*15
+            block(start,15.34*k,2.14,z,.104,4.52,.11,alloy)
+            if j%2==0 then
+                block(start,15.36*k,4.28,z-15,.09,.092,30,alloy)
+                block(start,15.36*k,2.83,z-15,.057,.052,30,alloy)
+            end
+            block(start,15.35*k,2.19,z-7.5,.039,1.76,14.95,"648898","Mesh").Transparency=.83
+            sign(start,14.689*k,.609,z-7.5,10.75,.79,-k*math.pi/2,navy,j%3==0 and "BREAKWATER" or "PHILAMENT",j%3==0 and aqua or salt)
+            block(start,14.69*k,.095,z-7.5,.08,.145,14.98,j%3==0 and red or aqua)
+        end
+        for j=0,4 do
+            local z=80-63*j
+            local x=k*(k>0 and 36 or 31)
+            block(start,x,9.6,z,.32,19.35,.32,navy)
+            block(start,x,19.32,z,.54,2.6,8.6,ink)
+            for a=-2,2 do block(start,x-k*.31,19.36,z+a*1.62,.11,2.10,1.44,salt,"Lamps") end
+        end
+    end
+    -- Shoreline details. A different silhouette in each direction gives the
+    -- driver identifiable braking landmarks on a flat course.
+    local rng=Random.new(472)
+    local function random(lo,hi) return rng:NextNumber(lo,hi) end
+    local function beacon(x,z,yaw)
+        local f=CF(x*U,0,z*U)*A(0,yaw,0)
+        block(f,0,-2.5,0,30,7,28,"687677","Islet",A(.1,.4,0),Enum.Material.Slate)
+        for j=0,5 do
+            local w=10.7-j*.88
+            block(f,0,3+j*5,0,5.05,w,w,j%2==0 and salt or red,"Beacon",A(0,0,math.pi/2),concrete,Enum.PartType.Cylinder)
+        end
+        block(f,0,30.6,0,1.25,9,9,navy,"Beacon",A(0,0,math.pi/2),metal,Enum.PartType.Cylinder)
+        block(f,0,33,0,3.65,4.88,4.88,"FFDE88","Light",A(0,0,math.pi/2),Enum.Material.Neon,Enum.PartType.Cylinder)
+        block(f,0,35.5,0,1.3,7.4,7.4,red,"Beacon",A(0,0,math.pi/2),metal,Enum.PartType.Cylinder)
+        block(f,0,37.6,0,.21,4,.21,navy)
+    end
+    beacon(817,62,.55)
+    beacon(-281,159,-.5)
+    for i=1,13 do
+        local f=CF((-165+i*66)*U,0,(i%2==0 and -92-i*7 or 366+i*9)*U)*A(0,i,0)
+        local h=random(11,23)
+        block(f,0,-2.41,0,5.0,2.3,16,salt,"Yacht",A(.05,0,0))
+        block(f,0,-1.27,.55,3.24,1.6,6.7,glass,"Yacht")
+        block(f,0,h/2-1,0,.18,h,.18,alloy)
+        strut(f,0,h-1,0,0,.2,-7.1,.105,alloy)
+        block(f,0,h*.41,2.19,.24,h*.69,4.1,i%3==0 and red or salt,"Sail",A(.23,0,0))
+    end
+    local function ridge(x,z,w,h,idx)
+        local f=CF(x*U,-.41*h*U,z*U)*A(0,random(0,6),0)
+        block(f,0,0,0,w,h*1.75,w*1.06,({"67878A","577578","779394","466C70"})[idx%4+1],
+            "Ridge",A(.21,0,random(.4,1.10)),Enum.Material.Slate)
+    end
+    for i=1,26 do
+        local x=-490+55*i
+        ridge(x,random(575,775),random(90,238),random(60,217),i)
+        ridge(x,random(-500,-335),random(130,235),random(45,177),i+1)
+    end
+    for i=1,13 do
+        ridge(random(1090,1220),i*71-375,random(137,248),random(76,240),i)
+        ridge(random(-650,-554),i*71-375,random(150,209),random(100,223),i+1)
+    end
+    for i=1,36 do
+        local x,z=random(-100,620),random(69,129)
+        local h=random(7,29)
+        local f=CF(x*U,0,z*U)
+        block(f,0,h*.5,0,17,h,15,i%2==0 and light or alloy,"Town",nil,concrete)
+        block(f,0,h*.8,0,17.3,h*.22,15.25,glass,"Town")
+        block(f,0,h,0,17.45,.66,15.58,i%4==0 and red or salt,"Town")
+    end
+    for j=1,221 do
+        local p=c.sample(random(0,c.length))
+        local side=j%2==0 and 1 or -1
+        local gap=random(24,49)
+        local px,pz=p.x-p.dz*gap*side,p.z+p.dx*gap*side
+        local clear=px>-258 and px<787 and pz>-41 and pz<301 and not (px>-145 and px<155 and math.abs(pz)<46)
+        for _,q in ipairs(c.points) do
+            if (px-q.x)^2+(pz-q.z)^2<24^2 then clear=false break end
+        end
+        if clear then
+            local f=CF(px*U,0,pz*U)*A(0,j,0)
+            local h=random(5,15)
+            block(f,0,h*.29,0,.55,h*.58,.55,"675541","Trunk")
+            local canopy=h*random(.32,.55)
+            block(f,0,h*.68,0,canopy,h*.65,canopy,j%2==0 and "2F6351" or "446D45","Crown",
+                A(.18,0,.19),Enum.Material.Grass,Enum.PartType.Ball)
+            block(f,.75,h*.92,0,canopy*.74,h*.39,canopy*.68,"598654","Crown",nil,Enum.Material.Grass,Enum.PartType.Ball)
+        end
+    end
+    local previous=-1
+    return function(tone)
+        if tone==previous then return end
+        previous=tone
+        for i,p in ipairs(lights) do
+            local on=tone>0 and math.ceil(i/2)<=math.ceil((4-tone)*5/3)
+            p.Color=Color3.fromHex(tone==4 and "30F5B6" or on and "FF2315" or "381F27")
+        end
+    end
+end
+return Marina

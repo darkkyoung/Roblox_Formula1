@@ -3,7 +3,7 @@
 local D={
     radius=.35,front=1.815,rear=1.485,track=1.60,height=.35,
     boostSeconds=5,maxSpeed=318/3.6,boostMaxSpeed=348/3.6,
-    maxStep=1/120, reboundThreshold=3.5, reboundMax=9.2
+    maxStep=1/120, reboundThreshold=3.5, reboundMax=9.0, wallClearance=1.55
 }
 local min,max,abs=math.min,math.max,math.abs
 local function clamp(x,a,b) return min(b,max(a,x)) end
@@ -101,7 +101,12 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     local multiplier=surfaceSpeed[s.surface] or 1
     local terrain=clamp(offroad or terrainLoad(s.surface),0,1)
     s.offroad=terrain
-    local usable=boost and s.gas>0 and s.boost>0
+    local hit=s.impact
+    if hit and hit.age<2 then hit.age=hit.age+dt end
+    -- A blocked nose cannot store an invisible launch or spend a boost charge.
+    local normal=s.rebound or (s.contactX and s.wallLatch)
+    local blocked=normal and (math.cos(s.heading)*normal.x+math.sin(s.heading)*normal.z)<-.985
+    local usable=not blocked and boost and s.gas>0 and s.boost>0
     local used=usable and min(dt,s.boost) or 0
     s.firing=used>0
     s.boost=max(0,s.boost-used)
@@ -155,6 +160,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     else
         s.speed=max(0,old-lift*dt)
     end
+    if blocked then s.speed=min(old,s.speed) end
     transmission(s)
     local rate=curve(turnRate,s.speed*3.6)
     if s.gas>0 and s.speed<2 then rate=max(rate,24) end
@@ -178,30 +184,51 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     return math.cos(s.heading)*distance,math.sin(s.heading)*distance
 end
 
--- The powertrain owns the remaining tangential speed. A short impulse
--- supplies separate, outward movement, without turning the vehicle or camera.
--- Integrate a linearly decaying speed exactly, including the last partial step.
+-- During impact, s.speed carries the surviving drive along the barrier.
+-- Keep the push normal to the struck face. Linear decay integrates exactly
+-- even if a long frame straddles the end of the impulse.
 function D.wallMotion(s,dx,dz,dt)
     local pulse=s.rebound
-    if not pulse and not s.contactX then return dx,dz end
+    local handoff=s.release
+    if not pulse and not s.contactX and not handoff then return dx,dz end
     local nx,nz=s.contactX,s.contactZ
-    local push=0
+    local push,free=0,0
     if pulse then
         nx,nz=pulse.x,pulse.z
         local before=pulse.left
         pulse.left=max(0,before-dt)
         push=pulse.peak*(before^2-pulse.left^2)/(2*pulse.duration)
-        if pulse.left==0 then s.rebound=nil end
+        if pulse.left==0 then
+            s.rebound=nil
+            -- Blend the normal component back in instead of snapping into
+            -- the wall one frame after the bounce ends.
+            pulse.left=.125
+            s.release=pulse
+            s.motionBlend=0
+        end
+    elseif handoff then
+        nx,nz=handoff.x,handoff.z
+        handoff.left=max(0,handoff.left-dt)
+        local u=1-handoff.left/.125
+        free=u*u*(3-2*u)
+        if handoff.left==0 then s.release=nil end
     end
     local inward=dx*nx+dz*nz
-    if inward>=0 then return dx+nx*push,dz+nz*push end
+    if inward>=0 then
+        if handoff then s.release=nil end
+        return dx+nx*push,dz+nz*push
+    end
     local distance=math.sqrt(dx*dx+dz*dz)
     local tx,tz=dx-inward*nx,dz-inward*nz
     local along=math.sqrt(tx*tx+tz*tz)
-    -- Do not amplify a nearly zero tangent into sideways travel at the nose.
-    -- Fade only the last few degrees, with no discontinuity at ~55 degrees.
     local scale=distance/max(along,distance*.18,1e-9)
-    if not pulse then push=-min(-inward,.025) end
+    if handoff then
+        scale=scale+(1-scale)*free
+        push=inward*free
+        s.motionBlend=free
+    elseif not pulse then
+        push=-min(-inward,.025)
+    end
     return tx*scale+nx*push,tz*scale+nz*push
 end
 
@@ -217,24 +244,32 @@ function D.hitWall(s,nx,nz,dt)
     s.wall=.30
     -- The tail can touch while steering out. Correct overlap without kicking.
     if impact<.00001 then return end
+    s.release=nil
     if same then
-        -- No second impulse from the same wall after the short return trip.
-        -- Gentle contacts lose little speed. Pushing into a wall cannot build speed.
-        s.speed=max(0,s.speed-(1.4+35*impact^1.65)*(dt or D.maxStep))
-        if impact>.995 then s.speed=0 end
-        if s.rebound then s.rebound=nil end
+        -- A seam can shift the face normal a little mid-pulse. Retain the
+        -- outgoing impulse. Repeated pressure on the wall adds only friction.
+        if not s.rebound then
+            s.speed=max(0,s.speed-(1.4+35*impact^1.65)*(dt or D.maxStep))
+            if impact>.995 then s.speed=0 end
+        end
     else
         s.wallLatch={x=nx,z=nz}
-        local normalSpeed=s.speed*impact
+        local entry=s.speed
+        local normalSpeed=entry*impact
         local tangent=math.sqrt(max(0,1-impact*impact))
         local fade=clamp((tangent-.035)/.46,0,1)
-        s.speed=s.speed*tangent*(1-.48*impact)*fade*fade*(3-2*fade)
-        local peak=min(D.reboundMax,.20*max(0,normalSpeed-D.reboundThreshold)*(.36+.64*impact))
+        -- Light sideswipes keep almost all of their speed. Near a direct
+        -- hit, bleed off the last sideways component rather than picking a side.
+        s.speed=entry*tangent*(1-.38*impact)*fade*fade*(3-2*fade)
+        local peak=min(D.reboundMax,.22*max(0,normalSpeed-D.reboundThreshold)*(.48+.52*impact))
+        local duration=.155+.11*impact
         s.rebound=nil
         if peak>.18 then
-            local duration=.14+.07*impact
             s.rebound={x=nx,z=nz,peak=peak,duration=duration,left=duration}
         end
+        s.impact={x=nx,z=nz,age=0,entry=entry,angle=math.deg(math.asin(impact)),
+            lateral=vz*nx-vx*nz,strength=clamp((normalSpeed-3.5)/35,0,1),
+            push=0,duration=duration,exit=s.speed}
     end
     if s.speed<6 then s.wallSteer=1.4 end
     transmission(s)

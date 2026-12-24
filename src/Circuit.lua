@@ -81,11 +81,12 @@ function C.advance(state,dt,x0,z0,x1,z1,onRoad)
     local across=(z0+(z1-z0)*t-p.z)*p.dx-(x0+(x1-x0)*t-p.x)*p.dz
     if math.abs(across)>14 then return false end
     if math.abs(across)>C.width/2+1.35 or not onRoad then state.valid=false end
+    local remaining=dt*(1-t)
+    local crossedAt=state.time-remaining
     if state.index<#C.gates then
         state.index=state.index+1
-        return false
+        return false,crossedAt
     end
-    local remaining=dt*(1-t)
     local valid=state.valid
     if valid then
         state.last=state.time-remaining
@@ -95,6 +96,6 @@ function C.advance(state,dt,x0,z0,x1,z1,onRoad)
     state.index=1
     state.valid=true
     state.time=remaining
-    return valid
+    return valid,crossedAt
 end
 return C

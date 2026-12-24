@@ -8,13 +8,14 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v1.5.1-preview"
+NAME = "Formula-BreakwaterGP-v1.6.0"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
 subprocess.run([lua, 'tests/handling.lua'], check=True)
 subprocess.run([lua, 'tests/race.lua'], check=True)
 subprocess.run([lua, 'tests/line.lua'], check=True)
+subprocess.run([lua, 'tests/telemetry.lua'], check=True)
 # Replay against the preserved release rather than a second copy of its speed math.
 baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.5.0.rbxlx')
 with tempfile.TemporaryDirectory() as directory:
@@ -59,19 +60,27 @@ prop(world,'float','Gravity',9.81/.28)
 prop(world,'bool','StreamingEnabled','false')
 camera=add(world,'Camera')
 prop(world,'Ref','CurrentCamera',camera.get('referent'))
-prop(camera,'float','FieldOfView',47)
+prop(camera,'float','FieldOfView',45)
+materials={'SmoothPlastic':272,'Neon':288,'Slate':800,'Concrete':816,'Metal':1088,
+           'Grass':1280,'Sand':1296,'Asphalt':1376,'Rubber':2311}
 preview=add(world,'Folder','StudioPreview')
 # Frozen starting grid for the editor. Play replaces this with the entire course and physical rig.
 with tempfile.TemporaryDirectory() as directory:
     table=Path(directory)/'scene.txt'
     subprocess.run([lua,'tests/scene.lua',str(table)],check=True)
     for line in table.read_text().splitlines():
-        name,col,shape,*v=line.split()
-        v=list(map(float,v))
+        values=line.split(maxsplit=23)
+        name,col,shape=values[:3]
+        v=list(map(float,values[3:18]))
+        alpha,material,casts,shine,face,caption=values[18:]
         if shape=='Camera':
             transform(camera,v)
             continue
-        if not (-65<v[3]<240 and abs(v[5])<135) and name!='Grass':
+        # Keep one complete player car and the buildings seen from the grid.
+        # The five rival cars are spawned by the session director at runtime.
+        if name in {"Strut","Tyre","Bodywork","Spoke","Marker"} and v[3]>14:
+            continue
+        if not (-300<v[3]<96 and abs(v[5])<135) and name!='Grass':
             continue
         p=add(preview,'Part',name)
         prop(p,'bool','Anchored','true')
@@ -79,12 +88,25 @@ with tempfile.TemporaryDirectory() as directory:
         prop(p,'bool','CanTouch','false')
         prop(p,'bool','CanQuery','false')
         prop(p,'token','shape',{'Block':1,'Ball':0,'Cylinder':2}[shape])
-        prop(p,'token','Material',272)
+        prop(p,'token','Material',materials[material])
+        prop(p,'bool','CastShadow','true' if casts=='1' else 'false')
+        if float(alpha)>0: prop(p,'float','Transparency',alpha)
+        if float(shine)>0: prop(p,'float','Reflectance',shine)
         prop(p,'Color3uint8','Color3uint8',int(col,16)|0xff000000)
         prop(p,'token','TopSurface',0)
         prop(p,'token','BottomSurface',0)
         vector(p,'Vector3','size','XYZ',v[:3])
         transform(p,v)
+        if face!='-':
+            gui=add(p,'SurfaceGui','TrackSign')
+            prop(gui,'token','Face',2)
+            vector(gui,'Vector2','CanvasSize','XY',[640,640*v[1]/v[0]])
+            label=add(gui,'TextLabel','Legend')
+            vector(label,'UDim2','Size',['XS','XO','YS','YO'],[1,0,1,0])
+            prop(label,'float','BackgroundTransparency',1)
+            prop(label,'bool','TextScaled','true')
+            prop(label,'string','Text',caption)
+            vector(label,'Color3','TextColor3','RGB',[int(face[j:j+2],16)/255 for j in (0,2,4)])
 rep=add(root,'ReplicatedStorage')
 mod=add(rep,'Folder','DrivingLab')
 server=add(root,'ServerScriptService')
@@ -99,23 +121,17 @@ place=OUT/(NAME+'.rbxlx')
 ET.ElementTree(root).write(place,encoding='utf-8',xml_declaration=True)
 parsed=ET.parse(place)
 for path in Path('src').glob('*.lua'):
-    items=[item for item in parsed.iter('Item') if item.find('Properties/string').text==path.name.split('.')[0]]
+    items=[item for item in parsed.iter('Item') if item.get('class') in {'ModuleScript','LocalScript','Script'}
+           and item.find('Properties/string').text==path.name.split('.')[0]]
     assert len(items)==1 and items[0].find('Properties/ProtectedString').text==path.read_text(encoding='utf-8')
 assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
 assert len(list(parsed.findall(".//Item[@class='Part']")))>110
 zip_path=OUT/(NAME+'.zip')
 with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-    for path in [place,Path('docs/07_BREAKWATER_GP.md'),Path('docs/11_REBOUND_PREVIEW.md')]:
+    for path in [place,Path('docs/12_BREAKWATER_V16.md')]:
         info=zipfile.ZipInfo(path.name,date_time=(2026,12,24,0,0,0))
         info.compress_type=zipfile.ZIP_DEFLATED
         data=path.read_bytes()
-        if path.name=='07_BREAKWATER_GP.md':
-            data=data.replace(b'v1.0.0',b'v1.5.1-preview')
-            data=data.decode('utf-8').replace(
-                '추격 시점 전환 / 노면 가이드',
-                '추격·높은 추격·콕핏·노즈 시점 순환 / 노면 가이드').replace(
-                '유효 랩을 마치면 부스트가 가득 찬다. 복귀하거나 게이트를 노면 밖으로 통과한 랩은 베스트와 재충전에서 제외한다.',
-                '랩을 마치면 유효 여부와 관계없이 부스트가 가득 찬다. 복귀하거나 게이트를 노면 밖으로 통과한 랩은 베스트에서만 제외한다.').encode('utf-8')
         z.writestr(info,data)
 with zipfile.ZipFile(zip_path) as z:
     assert z.testzip() is None and z.read(place.name)==place.read_bytes()

@@ -1,12 +1,33 @@
-# PHILAMENT — Formula Racing
-> Roblox 포뮬러 레이싱 | Breakwater GP v1.5.1 시승판 | 작업명 **Formula Racing** (미확정)
+# PHILAMENT — Breakwater GP v1.6.0
 
-## 다운로드 및 시승
+**[시승판 ZIP 다운로드](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.zip)** · [Studio 장소만 받기](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.rbxlx) · [조작법과 시험 결과](docs/12_BREAKWATER_V16.md)
 
-벽과의 각도와 접근 속도에 맞춰 차체가 짧게 밀려난다. 출발 메뉴에서 **1 / 2 / 3**으로 **15° / 45° / 90°**를 고르고 **↑**를 눌러 진입한다. **X**로 다른 진입각을 고를 수 있다. 기존 조작과 일반 연습·레이스는 유지했다. [시승 방법과 모의 시험 결과](docs/11_REBOUND_PREVIEW.md)
+![Breakwater 출발 그리드](docs/Breakwater-Grid-v16.jpg)
+
+## 빠른 시작
+
+ZIP을 풀고 Roblox Studio에서 `Formula-BreakwaterGP-v1.6.0.rbxlx`를 열어 **F5**를 누른다. 편집 모드에서는 출발 구역만 보인다.
+
+| 시승 | 입력 |
+|---|---|
+| 정면 충돌 | **3 → ↑**. 차가 짧게 밀려난다. 가속을 놓고 방향을 돌려 탈출한다. |
+| 비스듬한 충돌 | **2 → ↑** 45°, **1 → ↑** 15°. 테스트 중에도 숫자 키로 재시작한다. |
+| 자유 연습 | **F → ↑** 220 km/h 출발 또는 **P → ↑** 정지 출발 |
+| 6대 3랩 로컬 경기 | **Enter → ↑** 또는 가속 키를 누른 상태로 시작 |
+
+왼쪽 위에서 벽과의 각도, 충돌 직전 속도, 밀려난 거리를 읽는다. 일반 주행에서는 랩과 구간 기록을 확인할 수 있다. 방향키 또는 WASD로 운전하고 Ctrl 또는 Space로 부스트를 사용한다. C는 네 시점 순환, G는 유도선, R은 복귀, X는 메뉴다.
+
+![플라잉 스타트 직후의 추격 시점](docs/Breakwater-Chase-v16.jpg)
+
+*두 그림은 게임 코드에서 추출한 차량, 배경과 카메라 배치를 Blender로 렌더링했다. Studio 캡처와는 조명, 재질, 일부 표기와 HUD가 다르다.*
+
+v1.5.0과 같은 비충돌 입력을 80,640단계 비교했다. 조향, 속도 변화, 기어, 부스트가 동일했다. 벽에 닿은 직후에만 반발과 재가속 전환을 적용한다. 연습, AI 5대와 달리는 로컬 레이스, 피트와 무효 랩 부스트 충전을 지원한다. 실제 Studio 주행과 기기별 성능은 검증 전이다.
+
+## 버전별 다운로드
 
 | 버전 | 즉시 다운로드 | 용도 |
 |---|---|---|
+| **v1.6.0** | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.rbxlx) | 충돌 계측 · 해안 서킷 · 플라잉 스타트 · 구간 기록 |
 | v1.5.1 시승판 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-rebound-v1.5.1/dist/Formula-BreakwaterGP-v1.5.1-preview.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-rebound-v1.5.1/dist/Formula-BreakwaterGP-v1.5.1-preview.rbxlx) | 반발 거리와 수동 탈출 비교 |
 | v1.5.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.rbxlx) | 벽 자동 조향 제거 · 오프로드 감속 |
 | v1.4.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.rbxlx) | 벽 충돌 · 랩 부스터 · 두 시점 · 최적화 |
@@ -18,18 +39,6 @@
 | v0.3.0 | **[ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.3.0.zip)** · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.3.0.rbxlx) | **아케이드 직접 제어** |
 | v0.2.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.2.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.2.0.rbxlx) | 접지 보정 실험 ([소스](https://github.com/darkkyoung/Roblox_Formula1/tree/be2cc1ad3328243dbf210c797b36e6118b0d7851)) |
 | v0.1.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-DrivingLab-v0.1.0.rbxlx) | 초기 강체 실험 ([소스](https://github.com/darkkyoung/Roblox_Formula1/tree/d77a538d0454ce998a0b89e65844590f1bca43a6)) |
-
-ZIP을 풀고 `.rbxlx`를 Roblox Studio로 열어 **F5**를 누른다. **↑**를 누른 채로 출발하거나 **P**로 혼자 연습한다. 방향키로 가속·제동·좌우 조향, Ctrl 또는 Space로 부스트를 쓴다. R은 복귀, X는 메뉴다. C는 카메라 순환, G는 레이싱 라인 표시 전환이다.
-
-![첫 우회전과 헤어핀에서의 v1.2 중앙선과 v1.3 레이싱 라인 비교](docs/BreakwaterLine-v1.3.png)
-
-[경기 규칙과 조작 안내](docs/07_BREAKWATER_GP.md) · [이전 v0.3 소스](https://github.com/darkkyoung/Roblox_Formula1/tree/96533e92e3e5eb71fb05de011ede5f10787cf2a5)
-
-![브레이크워터 그리드의 플레이어와 AI 5대](docs/BreakwaterGP.jpg)
-
-*게임의 차량과 트랙 배치를 사용한 Blender 렌더. Studio에서는 조명, 재질 및 표시 문구가 다르다.*
-
-v1.0.0은 AI 5대와 경쟁하는 로컬 1인용 경기다. 기본 설정은 Club과 하드 타이어다. AI와 물리 충돌은 없으며 온라인 멀티플레이와 차량 성장은 후속 범위다. 자동화 모의 시험에서 3랩 완주와 재시작을 확인했다. Studio 실주행은 확인 전이다. 이전 버전의 장소 파일과 ZIP은 그대로 유지한다.
 
 ## 프로젝트 목적
 - Galactic Racing 개발에 앞서, 지면을 달리는 차량의 주행 재미를 깊게 연구하고 검증한다.
@@ -43,6 +52,8 @@ v1.0.0은 AI 5대와 경쟁하는 로컬 1인용 경기다. 기본 설정은 Clu
 3. 차별화를 서두르지 않되, 코드·데이터·트랙·아트·UI는 독자적인 구현을 사용한다.
 
 ## 문서
+- [v1.6.0 시승 방법과 모의 시험 수치](docs/12_BREAKWATER_V16.md)
+- [v1.5.1 반발 시승판](docs/11_REBOUND_PREVIEW.md)
 - [v1.5.0 벽 및 오프로드 감속](docs/10_DRIVING_V15.md)
 - [v1.4.0 충돌, 시점, 부스트 충전 및 최적화](docs/09_DRIVING_V14.md)
 - [v1.0.0 Breakwater GP 경기와 테스트](docs/07_BREAKWATER_GP.md)

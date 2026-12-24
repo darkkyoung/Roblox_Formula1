@@ -6,21 +6,34 @@ local pack=game:GetService("ReplicatedStorage"):WaitForChild("DrivingLab")
 local function get(name) return require(pack:WaitForChild(name)) end
 local d,c,scene=get("Dynamics"),get("Circuit"),get("Scenery")
 local Rig,Body,Hud,Race=get("Rig"),get("Body"),get("Hud"),get("Race")
+local Effects,Splits=get("ImpactFX"),get("Splits")
 local U=1/.28
 local V=Vector3.new
 local function spawnFrame(p) return scene.frame(p)*CFrame.new(0,d.height*U,0) end
 local cam=workspace.CurrentCamera
 while not cam do run.RenderStepped:Wait() cam=workspace.CurrentCamera end
 cam.CameraType=Enum.CameraType.Scriptable
-lighting.ClockTime=15.4
-lighting.Brightness=2.2
-lighting.OutdoorAmbient=Color3.fromRGB(141,151,164)
-lighting.FogColor=Color3.fromRGB(184,215,231)
-lighting.FogStart=1200
-lighting.FogEnd=3500
+lighting.ClockTime=15.75
+lighting.GeographicLatitude=32
+lighting.GlobalShadows=true
+lighting.ShadowSoftness=.25
+lighting.EnvironmentDiffuseScale=.38
+lighting.EnvironmentSpecularScale=.60
+lighting.Ambient=Color3.fromRGB(71,76,89)
+lighting.Brightness=2.55
+lighting.OutdoorAmbient=Color3.fromRGB(125,139,155)
+lighting.FogColor=Color3.fromRGB(181,207,225)
+lighting.FogStart=650
+lighting.FogEnd=3400
+local grade=Instance.new("ColorCorrectionEffect")
+grade.Name="Marina daylight"
+grade.Contrast=.075
+grade.Saturation=.045
+grade.TintColor=Color3.fromRGB(255,251,244)
+grade.Parent=lighting
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
-local road,_,surfaces=scene.build(c)
+local road,_,surfaces,signals=scene.build(c,get("Marina"))
 local surfaceField=get("SurfaceField").new(surfaces)
 local wallField=get("WallField").new(c)
 local Line=get("RacingLine")
@@ -28,6 +41,7 @@ local line=Line.new(c,get("LinePoints"),d)
 local guide=get("TrackFX").new(scene,c,line)
 local motor=get("Motor").new()
 local draw=Body.build(scene,d)
+local effects=Effects.new(scene)
 local rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]),surfaceField)
 rig.capacity=d.boostSeconds
 local opponents={}
@@ -49,12 +63,15 @@ local missed,wrong=false,false
 local trialAngle=nil
 local function start(mode)
     trialAngle=nil
+    options.test=nil
+    options.rolling=nil
     missed,wrong=false,false
     held={}
     phase=mode
     count=mode=="lights" and 3 or 0
     elapsed=0 expiry=0
     lap=c.new()
+    lap.sectors=Splits.new(lap)
     if mode=="practice" then lap.best=best end
     rig:reset(spawnFrame(c.points[1]),true)
     previous=rig.root.Position/U
@@ -70,6 +87,8 @@ start("grid")
 local function recover()
     if phase~="race" and phase~="practice" then return end
     trialAngle=nil
+    options.test=nil
+    options.rolling=nil
     local p=lap.index==1 and c.points[1] or c.gates[lap.index-1]
     rig:reset(spawnFrame(p),false)
     previous=rig.root.Position/U
@@ -80,20 +99,31 @@ local function recover()
         toast("RECOVERY    +1.25 s")
     else toast("RECOVERED   /   LAP INVALID") end
 end
--- Preview only. Use the existing practice session and physics, with a
+-- Use the existing practice session and physics, with a
 -- reproducible rolling start. Never interrupt a running race or record a PB.
 local function stageContact(angle)
+    local repeatGas={}
+    if options.test then
+        for source,action in pairs(held) do if action=="gas" then repeatGas[source]=action end end
+    end
     start("practice")
+    held=repeatGas
     trialAngle=angle
+    options.test=angle
     local rad=math.rad(angle)
-    local pose={x=10,z=-4,dx=math.cos(rad),dz=math.sin(rad)}
+    -- The entry is kept short so grass does not erase the high-speed test.
+    local pose={x=135,z=1,dx=math.cos(rad),dz=math.sin(rad)}
+    lap.index=1+math.floor(pose.x*lap.gateCount/c.length)
     rig:reset(spawnFrame(pose),true)
     previous=rig.root.Position/U
     a.progress=Race.project(c,lap,previous)
     lap.valid=false
 end
 local function press(action,source)
-    if phase=="grid" and type(action)=="number" then stageContact(action)
+    if (phase=="grid" or options.test) and type(action)=="number" then stageContact(action)
+    elseif action=="flying" and (phase=="grid" or phase=="finish") then
+        start("practice")
+        options.rolling=true
     elseif action=="new" then start("grid")
     elseif action=="reset" then recover()
     elseif action=="debug" then hud:toggle()
@@ -116,7 +146,7 @@ local mobile=input.TouchEnabled and not input.KeyboardEnabled
 hud=Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end)
 local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
     Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
-    One=15,Two=45,Three=90,G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
+    F="flying",One=15,Two=45,Three=90,G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
 input.InputBegan:Connect(function(t,processed)
     if t.UserInputType~=Enum.UserInputType.Keyboard then return end
     local name=t.KeyCode.Name
@@ -148,6 +178,9 @@ local function simulate(dt)
         if trialAngle then
             rig.s.speed=165/3.6
             trialAngle=nil
+        elseif options.rolling then
+            rig.s.speed=220/3.6
+            options.rolling=nil
         end
         lap.running=true
     end
@@ -163,10 +196,14 @@ local function simulate(dt)
     end
     if not rig.grounded then recover() end
     local pos=rig.root.Position/U
-    local prior,oldTime=lap.lap,lap.time
-    local valid=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,rig.road)
+    local prior,gate=lap.lap,lap.index
+    local valid,crossedAt=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,rig.road)
+    if crossedAt then
+        Splits.advance(lap.sectors,gate,crossedAt,valid or (lap.lap==prior and lap.valid))
+    end
     if lap.lap>prior then
-        a.records[prior]={time=oldTime+dt-lap.time,valid=valid}
+        options.test=nil
+        a.records[prior]={time=crossedAt,valid=valid}
         rig.s.boost=d.boostSeconds
         if valid then
             if a.practice then best=lap.best end
@@ -216,6 +253,7 @@ end
 run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
     local cf=rig.root.CFrame
     draw(cf,rig.s,rig.wheels,rig.velocity,dt)
+    effects(rig.s,cf)
     for i,bot in ipairs(a.bots) do
         local car=opponents[i]
         car.s.brake=bot.braking and 1 or 0
@@ -242,14 +280,14 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     local front=V(math.cos(rig.s.heading),0,math.sin(rig.s.heading))
     local angle=chaseHeading(rig.s,dt)
     local behind=V(math.cos(angle),0,math.sin(angle))
-    local lift=options.high and 5.3 or 2.68
+    local lift=options.high and 4.15 or 2.78
     boostPull=boostPull+((rig.s.firing and 1 or 0)-boostPull)*(1-math.exp(-dt*7))
-    local back=(options.high and 10.4 or 7.35)+boostPull
+    local back=(options.high and 10.4 or 7.35)+boostPull*.64
     local view=cf.Position+(V(0,lift,0)-behind*back)*U
     -- Bias framing toward the turn, keeping the car on the outside of the image.
     local ahead=options.high and (behind*.7+front*.3) or (behind*.42+front*.58)
     local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or .12,0))*U
-    local target=60+math.clamp(rig.speed/90,0,1)*(options.high and 11 or 10)+boostPull*5
+    local target=56+math.clamp(rig.speed/90,0,1)*(options.high and 14 or 10)+boostPull*4
     if options.camera==3 then
         -- Driver eye line, ahead of the helmet mesh and behind the halo.
         view=cf.Position+(front*.48+V(0,.62,0))*U
@@ -261,11 +299,20 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         aim=view+(front*18+V(0,-.30,0))*U
         target=68+math.clamp(rig.speed/90,0,1)*7+boostPull*3
     end
+    local compress,sideways,rise=Effects.offset(rig.s,options.camera)
+    if compress>0 then
+        local offset=(front*compress+cf.RightVector*sideways)*U
+        view=view+offset+V(0,rise*U,0)
+        aim=aim+offset-V(0,rise*.7*U,0)
+    end
     if phase=="grid" or phase=="finish" then
         local side=cf.RightVector
-        view=cf.Position+(front*4.7+side*(-4.6+math.sin(elapsed*.33)*.65)+V(0,1.45,0))*U
-        aim=cf.Position+V(0,.29*U,0)+(front+side)*1.25*U
-        target=42
+        view=cf.Position+(front*5.05+side*(-4.85+math.sin(elapsed*.33)*.48)+V(0,1.30,0))*U
+        local size=cam.ViewportSize
+        local aspect=math.max(.55,size.X/math.max(1,size.Y))
+        -- Leave the left side of the grid for setup controls, also at 4:3.
+        aim=cf.Position+V(0,.30*U,0)+(front+side)*1.46*U
+        target=math.clamp(math.deg(2*math.atan(.70/aspect)),42,95)
     end
     cam=workspace.CurrentCamera
     if not cam then return end
@@ -274,17 +321,20 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     cam.Focus=cf
     cam.FieldOfView=cam.FieldOfView+(target-cam.FieldOfView)*(1-math.exp(-dt*8))
     local tone=phase=="lights" and math.ceil(count) or phase=="race" and a.elapsed<.6 and 4 or 0
+    if signals then signals(tone) end
     options.audio=motor(rig.s,tone,options.mute)
     delay=delay+dt
     if delay>=1/30 then
         delay=delay%(1/30)
         local active=phase=="race" or phase=="practice"
         local station=Line.station(c,a.progress,cf.Position.X/U,cf.Position.Z/U)
-        guide(station,rig.speed,options.line and active)
+        guide(station,rig.speed,options.line and active and not options.test)
         local status
-        if a.pit>0 then status=string.format("TYRE CHANGE   %.1f",a.pit)
+        if options.rolling then status=mobile and "HOLD GAS    /    220 KM/H" or "UP    /    FLYING START    220 KM/H"
+        elseif a.pit>0 then status=string.format("TYRE CHANGE   %.1f",a.pit)
         elseif elapsed<expiry then status=message
-        elseif trialAngle then status=string.format("%d°  WALL TEST    /    UP TO START",trialAngle)
+        elseif trialAngle then status=mobile and "HOLD GAS TO TEST" or "HOLD UP TO TEST"
+        elseif options.test then status=nil
         elseif not lap.running then status=mobile and "HOLD GAS TO DRIVE" or "PRESS W / UP TO DRIVE"
         elseif wrong then status="WRONG WAY"
         elseif missed then status=mobile and "MISSED GATE   /   RESET" or "MISSED GATE   /   PRESS R"

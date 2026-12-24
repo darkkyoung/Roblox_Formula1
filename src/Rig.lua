@@ -61,7 +61,11 @@ function Rig.new(d,road,wallField,frame,surfaceField)
             local hit,nx,nz
             x,z,hit,nx,nz=wallField:resolve(x+dx,z+dz,s.heading)
             if hit then
+                local last=s.impact
                 d.hitWall(s,nx,nz,h)
+                if s.impact and s.impact~=last then
+                    s.impact.x0,s.impact.z0=x,z
+                end
             elseif s.contactX then
                 -- Keep contact while resting, even though there is no new
                 -- penetration. Never apply another impact while stationary.
@@ -71,10 +75,17 @@ function Rig.new(d,road,wallField,frame,surfaceField)
                     if s.speed<6 then s.wallSteer=1.4 end
                 else d.leaveWall(s) end
             end
-            -- The longest pulse travels 0.966 m. Only re-arm after genuine
+            local hitData=s.impact
+            if hitData and hitData.x0 and hitData.age<=hitData.duration+h then
+                -- Measured displacement of the centre, normal to the first
+                -- face, including position corrections from neighbouring faces.
+                local out=(x-hitData.x0)*hitData.x+(z-hitData.z0)*hitData.z
+                hitData.push=math.max(hitData.push,out)
+            end
+            -- The longest pulse travels 1.193 m. Only re-arm after genuine
             -- separation, so holding the gas cannot make the car pogo.
-            if s.wallLatch and not s.contactX and not s.rebound
-                and not wallField:touch(x,z,s.heading,1.25) then
+            if s.wallLatch and not s.contactX and not s.rebound and not s.release
+                and not wallField:touch(x,z,s.heading,d.wallClearance) then
                 s.wallLatch=nil
             end
             if dx~=0 or dz~=0 or hit then
@@ -87,16 +98,21 @@ function Rig.new(d,road,wallField,frame,surfaceField)
         if surfaceField then self.s.offroad=surfaceField:penalty(x,z,self.s.heading,wheels,name) end
         self.velocity=self.s.speed
         self.speed=self.s.speed
-        local pulse=self.s.rebound
+        local pulse=self.s.rebound or self.s.release
         if pulse then
             -- Report rebound speed on the HUD. A head-on recoil rolls the
             -- wheels backwards without putting the forward gearbox in reverse.
-            local kick=pulse.peak*pulse.left/pulse.duration
+            local kick=self.s.rebound and pulse.peak*pulse.left/pulse.duration or 0
             local dot=math.cos(self.s.heading)*pulse.x+math.sin(self.s.heading)*pulse.z
             local v=self.s.speed
             local along=math.sqrt(math.max(0,1-dot*dot))
             local tangent=dot<0 and v*math.min(1,along/.18) or v*along
             local normal=kick+math.max(0,dot)*v
+            if self.s.release and dot<0 then
+                local free=self.s.motionBlend or 0
+                tangent=tangent+(v*along-tangent)*free
+                normal=dot*v*free
+            end
             self.velocity=tangent*along+normal*dot
             self.speed=math.sqrt(tangent^2+normal^2)
         end
