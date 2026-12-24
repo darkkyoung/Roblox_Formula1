@@ -450,3 +450,94 @@ local q,n=wall.queries,wall.near
 for i=1,120 do wall:resolve(100+i*.5,0,0) end
 assert(wall.queries-q==120 and wall.near==n,"broadphase did not skip open track")
 print("PASS | 10-90 degree impacts, no forced steering, blocked nose and manual recovery, real tyre surface checks, "..#wall.faces.." seams")
+
+-- Compare travel normal to the wall against the known straight inner face.
+-- Report clearance gained after contact, not initial distance to the wall.
+local function straightImpact(side,degrees,kph,hz,gas)
+    local angle=side*math.rad(degrees)
+    local fx,fz=math.cos(angle),math.sin(angle)
+    local limit=14.60-.045-2.86*math.abs(fz)-1.03*math.abs(fx)
+    local p=V(100/.28,.35/.28,side*(limit-.006)/.28)
+    r:reset(CFrame.lookAt(p,p+V(fx,0,fz)),true)
+    r.s.speed=kph/3.6
+    local impulses,separation,touched,active=0,0,false,nil
+    local firstX,forward
+    for i=1,hz*2 do
+        r:step(1/hz,gas,0,0,false)
+        local q=r.root.Position*.28
+        assert(math.abs(r.s.heading-angle)<1e-6,"bounce changed the heading")
+        if r.s.wall>0 then touched=true end
+        if r.s.rebound and r.s.rebound~=active then
+            impulses=impulses+1
+            active=r.s.rebound
+            firstX=q.X
+        end
+        if touched then
+            local clearance=limit-side*q.Z
+            assert(clearance>-.002,"wall penetration at rebound")
+            separation=math.max(separation,clearance)
+            if i<=hz*.25 then
+                noVisibleOverlap(q.X,q.Z,r.s.heading)
+                forward=q.X-(firstX or q.X)
+            end
+        end
+    end
+    assert(touched and not r.s.rebound and impulses<=1,"retrigger or missing contact")
+    if degrees==90 then
+        assert(math.abs(r.root.Position.X*.28-100)<.001 and r.s.speed<.01,"head-on drift")
+    end
+    return separation,impulses,forward
+end
+workspace.surface="Grass"
+local baseline={}
+for _,hz in ipairs({30,60,120,144}) do
+    for _,side in ipairs({-1,1}) do
+        local previous=0
+        for _,degs in ipairs({15,30,45,54,55,56,60,75,90}) do
+            local normal,hits,forward=straightImpact(side,degs,150,hz,1)
+            assert(normal>previous and normal<=.98 and hits==1,"recoil did not scale with angle")
+            if degs<55 then assert(forward>1,"oblique component lost") end
+            if baseline[degs] then assert(math.abs(normal-baseline[degs])<.012,"frame or side bias") end
+            baseline[degs]=normal
+            previous=normal
+            if hz==60 and side==1 then print(string.format("150 km/h approach | %d deg | %.3f m rebound",degs,normal)) end
+        end
+        local prev=-1
+        for _,kph in ipairs({8,30,60,100,150,240,348}) do
+            local distance,hits=straightImpact(side,90,kph,hz,0)
+            assert(distance+.001>=prev and distance<.98)
+            assert((kph==8 and hits==0) or (kph>8 and hits==1))
+            prev=distance
+        end
+    end
+end
+-- Take the impact, release the throttle and wait. The driver retains the
+-- option to steer from rest even after the short HUD warning has expired.
+straightImpact(1,90,150,60,0)
+assert(not r.s.rebound and r.s.speed==0)
+for i=1,65 do r:step(1/60,0,0,-1,false) end
+assert(r.s.heading<.05,"delayed escape steering unavailable")
+for i=1,120 do r:step(1/60,1,0,-1,false) end
+assert(not r.s.wallLatch and r.root.Position.Z*.28<9,"new impacts never re-arm")
+print("PASS | rebound scale, both walls, 30/60/120/144 Hz, no repeated kick, delayed escape and rearming")
+
+-- Smoke-test the actual grid shortcuts, reset and race isolation.
+workspace.surface="Asphalt"
+for i,name in ipairs({"One","Two","Three"}) do
+    key("X",true) key(name,true) frames()
+    assert(session.practice and r.speed==0 and math.abs(math.deg(r.s.heading)-({15,45,90})[i])<.001)
+    key("Up",true)
+    local hit=false
+    for j=1,135 do
+        run.PreSimulation.call(1/60)
+        run.draw(1/60)
+        if r.s.rebound then hit=true end
+    end
+    assert(hit,"practice shortcut missed the wall")
+    key("Up",false)
+end
+key("X",true) key("Three",true) key("R",true) key("Up",true) frames()
+assert(r.speed<1 and not r.s.rebound and not r.s.wallLatch,"R did not disarm the shortcut")
+key("X",true) key("Return",true) key("Two",true) frames()
+assert(not session.practice and #session.bots==5 and r.speed==0,"shortcut affected race")
+print("PASS | grid 1/2/3 staged approaches, reset cancellation and race isolation")

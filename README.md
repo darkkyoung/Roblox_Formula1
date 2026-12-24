@@ -1,12 +1,13 @@
 # PHILAMENT — Formula Racing
-> Roblox 포뮬러 레이싱 | Breakwater GP v1.5.0 | 작업명 **Formula Racing** (미확정)
+> Roblox 포뮬러 레이싱 | Breakwater GP v1.5.1 시승판 | 작업명 **Formula Racing** (미확정)
 
 ## 다운로드 및 시승
 
-v1.5.0은 벽에 닿았을 때 차량을 강제로 돌리던 충돌 회복 조향을 제거했다. 가벼운 접촉은 벽의 법선 성분만 제한하고, 정면 충돌은 정지한다. 벽에 박힌 차량은 플레이어가 직접 조향해 빠져나온다. 네 바퀴의 실제 노면 위치를 기준으로 잔디·자갈 감속을 강화했다. 온로드 조향·가감속, 카메라, 부스트 및 레이싱 라인은 v1.4.0을 유지한다. [시승 및 검증](docs/10_DRIVING_V15.md)
+벽과의 각도와 접근 속도에 맞춰 차체가 짧게 밀려난다. 출발 메뉴에서 **1 / 2 / 3**으로 **15° / 45° / 90°**를 고르고 **↑**를 눌러 진입한다. **X**로 다른 진입각을 고를 수 있다. 기존 조작과 일반 연습·레이스는 유지했다. [시승 방법과 모의 시험 결과](docs/11_REBOUND_PREVIEW.md)
 
 | 버전 | 즉시 다운로드 | 용도 |
 |---|---|---|
+| v1.5.1 시승판 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-rebound-v1.5.1/dist/Formula-BreakwaterGP-v1.5.1-preview.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-rebound-v1.5.1/dist/Formula-BreakwaterGP-v1.5.1-preview.rbxlx) | 반발 거리와 수동 탈출 비교 |
 | v1.5.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.rbxlx) | 벽 자동 조향 제거 · 오프로드 감속 |
 | v1.4.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.rbxlx) | 벽 충돌 · 랩 부스터 · 두 시점 · 최적화 |
 | v1.3.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.3.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.3.0.rbxlx) | 조향 반응 · 벽 접촉 · 레이싱 라인 |

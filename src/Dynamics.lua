@@ -3,7 +3,7 @@
 local D={
     radius=.35,front=1.815,rear=1.485,track=1.60,height=.35,
     boostSeconds=5,maxSpeed=318/3.6,boostMaxSpeed=348/3.6,
-    collisionRadius=1.06,collisionMargin=.035,maxStep=1/120
+    maxStep=1/120, reboundThreshold=3.5, reboundMax=9.2
 }
 local min,max,abs=math.min,math.max,math.abs
 local function clamp(x,a,b) return min(b,max(a,x)) end
@@ -83,6 +83,11 @@ local function gearFor(speed,current)
     while gear>1 and kph<shifts[gear]-4 do gear=gear-1 end
     return gear
 end
+local function transmission(s)
+    s.gear=gearFor(s.speed,s.gear)
+    local ratio=clamp((s.speed*3.6-shifts[s.gear])/(shifts[s.gear+1]-shifts[s.gear]),0,1)
+    s.rpm=(s.gear==1 and 3000 or 8100)+ratio*(s.gear==1 and 9000 or 3900)
+end
 function D.new()
     return {speed=0,heading=0,press=0,lastDir=0,held=0,reverseTime=0,load=0,turn=0,delta=0,gas=0,brake=0,boost=D.boostSeconds,
         firing=false,gear=1,rpm=3000,yaw=0,surface="Asphalt",cap=D.maxSpeed,wall=0}
@@ -150,15 +155,20 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     else
         s.speed=max(0,old-lift*dt)
     end
-    s.gear=gearFor(s.speed,s.gear)
-    local ratio=clamp((s.speed*3.6-shifts[s.gear])/(shifts[s.gear+1]-shifts[s.gear]),0,1)
-    s.rpm=(s.gear==1 and 3000 or 8100)+ratio*(s.gear==1 and 9000 or 3900)
+    transmission(s)
     local rate=curve(turnRate,s.speed*3.6)
     if s.gas>0 and s.speed<2 then rate=max(rate,24) end
     -- At a blocked wall the driver may steer out at walking speed. No
     -- automatic steering and no need to keep the throttle pressed to turn.
-    if (s.contactX or (s.wallSteer or 0)>0) and s.speed<6 then rate=max(rate,95*(1-s.speed/6)) end
-    s.wallSteer=s.speed>=6 and 0 or max(0,(s.wallSteer or 0)-dt)
+    if s.speed>=6 then
+        s.wallSteer=0
+    elseif s.contactX or s.wallLatch then
+        -- Keep enough time to finish turning when the wing swings clear.
+        s.wallSteer=1.4
+    else
+        s.wallSteer=max(0,(s.wallSteer or 0)-dt)
+    end
+    if s.wallSteer>0 then rate=max(rate,95*(1-s.speed/6)) end
     s.yaw=math.rad(rate)*yawCommand*(s.handling or 1)
     s.heading=(s.heading+s.yaw*dt+math.pi)%(2*math.pi)-math.pi
     local visual=s.turn*math.rad(curve({0,27,50,24,120,16,200,9,350,6},s.speed*3.6))
@@ -168,51 +178,66 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     return math.cos(s.heading)*distance,math.sin(s.heading)*distance
 end
 
--- Only sustained physical contact constrains translation. The nose always
--- obeys the player's steering; the wall must never choose a new heading.
-function D.wallMotion(s,dx,dz)
-    if not s.contactX then return dx,dz end
+-- The powertrain owns the remaining tangential speed. A short impulse
+-- supplies separate, outward movement, without turning the vehicle or camera.
+-- Integrate a linearly decaying speed exactly, including the last partial step.
+function D.wallMotion(s,dx,dz,dt)
+    local pulse=s.rebound
+    if not pulse and not s.contactX then return dx,dz end
     local nx,nz=s.contactX,s.contactZ
-    local distance=math.sqrt(dx*dx+dz*dz)
-    if distance<1e-9 then return dx,dz end
+    local push=0
+    if pulse then
+        nx,nz=pulse.x,pulse.z
+        local before=pulse.left
+        pulse.left=max(0,before-dt)
+        push=pulse.peak*(before^2-pulse.left^2)/(2*pulse.duration)
+        if pulse.left==0 then s.rebound=nil end
+    end
     local inward=dx*nx+dz*nz
-    if inward>=0 then return dx,dz end
-    local impact=-inward/distance
+    if inward>=0 then return dx+nx*push,dz+nz*push end
+    local distance=math.sqrt(dx*dx+dz*dz)
     local tx,tz=dx-inward*nx,dz-inward*nz
     local along=math.sqrt(tx*tx+tz*tz)
-    -- A front-on hit is blocked. Otherwise the remaining travel is parallel
-    -- to the wall; a tiny inward probe verifies it is still touching.
-    local probe=math.min(-inward,.025)
-    if impact>=.82 or along<1e-8 then return -nx*probe,-nz*probe end
-    return tx/along*distance-nx*probe,tz/along*distance-nz*probe
+    -- Do not amplify a nearly zero tangent into sideways travel at the nose.
+    -- Fade only the last few degrees, with no discontinuity at ~55 degrees.
+    local scale=distance/max(along,distance*.18,1e-9)
+    if not pulse then push=-min(-inward,.025) end
+    return tx*scale+nx*push,tz*scale+nz*push
 end
 
-function D.hitWall(s,nx,nz,forwardX,forwardZ,dt)
+function D.hitWall(s,nx,nz,dt)
     local vx,vz=math.cos(s.heading),math.sin(s.heading)
     if not nx then nx,nz=-vx,-vz end
     local norm=math.sqrt(nx*nx+nz*nz)
     if norm<.001 then return end
     nx,nz=nx/norm,nz/norm
     local impact=clamp(-(vx*nx+vz*nz),0,1)
-    local sustained=s.contactX and nx*s.contactX+nz*s.contactZ>.85
+    local same=s.wallLatch and nx*s.wallLatch.x+nz*s.wallLatch.z>.80
     s.contactX,s.contactZ=nx,nz
     s.wall=.30
+    -- The tail can touch while steering out. Correct overlap without kicking.
     if impact<.00001 then return end
-    if impact>=.82 then
-        -- Do not rotate the nose, rebound down-track, or advance while pinned.
-        s.speed=0
-    elseif sustained then
-        -- Contact is not a speed-preserving guide rail. Steeper sustained
-        -- scrapes lose speed progressively, while a light scrape is mild.
+    if same then
+        -- No second impulse from the same wall after the short return trip.
+        -- Gentle contacts lose little speed. Pushing into a wall cannot build speed.
         s.speed=max(0,s.speed-(1.4+35*impact^1.65)*(dt or D.maxStep))
+        if impact>.995 then s.speed=0 end
+        if s.rebound then s.rebound=nil end
     else
+        s.wallLatch={x=nx,z=nz}
+        local normalSpeed=s.speed*impact
         local tangent=math.sqrt(max(0,1-impact*impact))
-        s.speed=s.speed*tangent*(1-.48*impact)
+        local fade=clamp((tangent-.035)/.46,0,1)
+        s.speed=s.speed*tangent*(1-.48*impact)*fade*fade*(3-2*fade)
+        local peak=min(D.reboundMax,.20*max(0,normalSpeed-D.reboundThreshold)*(.36+.64*impact))
+        s.rebound=nil
+        if peak>.18 then
+            local duration=.14+.07*impact
+            s.rebound={x=nx,z=nz,peak=peak,duration=duration,left=duration}
+        end
     end
     if s.speed<6 then s.wallSteer=1.4 end
-    s.gear=gearFor(s.speed,s.gear)
-    local ratio=clamp((s.speed*3.6-shifts[s.gear])/(shifts[s.gear+1]-shifts[s.gear]),0,1)
-    s.rpm=(s.gear==1 and 3000 or 8100)+ratio*(s.gear==1 and 9000 or 3900)
+    transmission(s)
 end
 function D.leaveWall(s)
     s.contactX,s.contactZ=nil,nil

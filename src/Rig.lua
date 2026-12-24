@@ -57,11 +57,11 @@ function Rig.new(d,road,wallField,frame,surfaceField)
             local s=self.s
             local burden=surfaceField and surfaceField:penalty(x,z,s.heading,wheels,name)
             local dx,dz=d.step(s,h,gas,brake,turn,boost,name,burden)
-            dx,dz=d.wallMotion(s,dx,dz)
-            local hit,nx,nz,tx,tz
-            x,z,hit,nx,nz,tx,tz=wallField:resolve(x+dx,z+dz,s.heading)
+            dx,dz=d.wallMotion(s,dx,dz,h)
+            local hit,nx,nz
+            x,z,hit,nx,nz=wallField:resolve(x+dx,z+dz,s.heading)
             if hit then
-                d.hitWall(s,nx,nz,tx,tz,h)
+                d.hitWall(s,nx,nz,h)
             elseif s.contactX then
                 -- Keep contact while resting, even though there is no new
                 -- penetration. Never apply another impact while stationary.
@@ -70,6 +70,12 @@ function Rig.new(d,road,wallField,frame,surfaceField)
                     s.contactX,s.contactZ=nearX,nearZ
                     if s.speed<6 then s.wallSteer=1.4 end
                 else d.leaveWall(s) end
+            end
+            -- The longest pulse travels 0.966 m. Only re-arm after genuine
+            -- separation, so holding the gas cannot make the car pogo.
+            if s.wallLatch and not s.contactX and not s.rebound
+                and not wallField:touch(x,z,s.heading,1.25) then
+                s.wallLatch=nil
             end
             if dx~=0 or dz~=0 or hit then
                 pos=V(x*U,pos.Y,z*U)
@@ -81,6 +87,19 @@ function Rig.new(d,road,wallField,frame,surfaceField)
         if surfaceField then self.s.offroad=surfaceField:penalty(x,z,self.s.heading,wheels,name) end
         self.velocity=self.s.speed
         self.speed=self.s.speed
+        local pulse=self.s.rebound
+        if pulse then
+            -- Report rebound speed on the HUD. A head-on recoil rolls the
+            -- wheels backwards without putting the forward gearbox in reverse.
+            local kick=pulse.peak*pulse.left/pulse.duration
+            local dot=math.cos(self.s.heading)*pulse.x+math.sin(self.s.heading)*pulse.z
+            local v=self.s.speed
+            local along=math.sqrt(math.max(0,1-dot*dot))
+            local tangent=dot<0 and v*math.min(1,along/.18) or v*along
+            local normal=kick+math.max(0,dot)*v
+            self.velocity=tangent*along+normal*dot
+            self.speed=math.sqrt(tangent^2+normal^2)
+        end
         local forward=V(math.cos(self.s.heading),0,math.sin(self.s.heading))
         root.CFrame=CFrame.lookAt(pos,pos+forward)
     end

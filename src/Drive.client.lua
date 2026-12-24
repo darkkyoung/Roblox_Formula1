@@ -46,7 +46,9 @@ local function toast(msg,seconds)
     expiry=elapsed+(seconds or 1.65)
 end
 local missed,wrong=false,false
+local trialAngle=nil
 local function start(mode)
+    trialAngle=nil
     missed,wrong=false,false
     held={}
     phase=mode
@@ -67,6 +69,7 @@ end
 start("grid")
 local function recover()
     if phase~="race" and phase~="practice" then return end
+    trialAngle=nil
     local p=lap.index==1 and c.points[1] or c.gates[lap.index-1]
     rig:reset(spawnFrame(p),false)
     previous=rig.root.Position/U
@@ -77,8 +80,21 @@ local function recover()
         toast("RECOVERY    +1.25 s")
     else toast("RECOVERED   /   LAP INVALID") end
 end
+-- Preview only. Use the existing practice session and physics, with a
+-- reproducible rolling start. Never interrupt a running race or record a PB.
+local function stageContact(angle)
+    start("practice")
+    trialAngle=angle
+    local rad=math.rad(angle)
+    local pose={x=10,z=-4,dx=math.cos(rad),dz=math.sin(rad)}
+    rig:reset(spawnFrame(pose),true)
+    previous=rig.root.Position/U
+    a.progress=Race.project(c,lap,previous)
+    lap.valid=false
+end
 local function press(action,source)
-    if action=="new" then start("grid")
+    if phase=="grid" and type(action)=="number" then stageContact(action)
+    elseif action=="new" then start("grid")
     elseif action=="reset" then recover()
     elseif action=="debug" then hud:toggle()
     elseif action=="camera" then
@@ -100,7 +116,7 @@ local mobile=input.TouchEnabled and not input.KeyboardEnabled
 hud=Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end)
 local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
     Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
-    G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
+    One=15,Two=45,Three=90,G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
 input.InputBegan:Connect(function(t,processed)
     if t.UserInputType~=Enum.UserInputType.Keyboard then return end
     local name=t.KeyCode.Name
@@ -128,7 +144,13 @@ local function simulate(dt)
     end
     if dt<=0 then return end
     local gas=flag("gas")
-    if gas>0 then lap.running=true end
+    if gas>0 then
+        if trialAngle then
+            rig.s.speed=165/3.6
+            trialAngle=nil
+        end
+        lap.running=true
+    end
     if not lap.running then return end
     Race.tune(a,rig.s)
     if a.pit>0 or (a.recovery or 0)>0 then
@@ -262,6 +284,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         local status
         if a.pit>0 then status=string.format("TYRE CHANGE   %.1f",a.pit)
         elseif elapsed<expiry then status=message
+        elseif trialAngle then status=string.format("%d°  WALL TEST    /    UP TO START",trialAngle)
         elseif not lap.running then status=mobile and "HOLD GAS TO DRIVE" or "PRESS W / UP TO DRIVE"
         elseif wrong then status="WRONG WAY"
         elseif missed then status=mobile and "MISSED GATE   /   RESET" or "MISSED GATE   /   PRESS R"

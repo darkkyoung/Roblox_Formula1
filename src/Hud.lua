@@ -83,6 +83,9 @@ function Hud.new(c,player,touch,button)
     action(menu,24,226,340,51,"START RACE     [ENTER]","race",true)
     action(menu,24,286,340,39,"FREE PRACTICE     [P]","practice")
     label(menu,25,338,343,23,"ARROWS / WASD      CTRL / SPACE  BOOST",13,white,mono)
+    if not touch then
+        label(menu,25,358,343,21,"WALL TEST     1  15°    2  45°    3  90°",13,mint,mono)
+    end
     local result=panel(30,0,388,376,0,.5,.035)
     box(result,0,0,7,376,mint,0,3)
     label(result,25,18,334,22,"BREAKWATER     /     FINISH",14,mint)

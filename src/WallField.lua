@@ -102,10 +102,10 @@ function W.new(c)
     end
     -- A stationary car at the resolved clearance is still touching. Keep
     -- steering recovery available without repeatedly applying impact braking.
-    function field:touch(x,z,angle)
+    function field:touch(x,z,angle,margin)
         local bucket=candidates(self,x,z)
         if not bucket then return nil end
-        local depth,nx,nz=contact(bucket,x,z,angle,.075)
+        local depth,nx,nz=contact(bucket,x,z,angle,margin or .075)
         if depth>0 then return nx,nz end
     end
     function field:penetration(x,z,angle)
