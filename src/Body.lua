@@ -94,7 +94,10 @@ function Body.build(scene,d,spec)
         local width=i<=2 and .318 or .395
         local side=i%2==0 and 1 or -1
         local function rim(x,w,r,c)
-            return scene.part(m,"Tyre",pose(x,0,0),w,r,r,c,false,nil,cylinder)
+            local p=scene.part(m,"Tyre",pose(x,0,0),w,r,r,c,false,nil,cylinder)
+            -- The main rubber alone casts the wheel shadow; nested trim does not.
+            p.CastShadow=w>.1
+            return p
         end
         rim(0,width,.7,"16171B")
         rim(side*width*.5,.013,.62,orange)
@@ -117,12 +120,20 @@ function Body.build(scene,d,spec)
         end
     end
     local spin=0
+    local prevFire,prevLamp,lastFrame,lastDelta,lastSpeed
+    local lampColors={Color3.fromHex("FF1608"),Color3.fromHex("45FFF0"),Color3.fromHex("681C1B")}
     return function(f,s,contacts,v,dt)
         -- A small visual steering angle gives feedback while the path stays exact.
+        if prevFire~=s.firing then
+            for _,p in ipairs(jets) do p.Transparency=s.firing and .23 or 1 end
+            prevFire=s.firing
+        end
+        local lampState=s.brake>0 and 1 or s.firing and 2 or 3
+        if prevLamp~=lampState then lamp.Color=lampColors[lampState] prevLamp=lampState end
+        if v==0 and lastSpeed==0 and f==lastFrame and s.delta==lastDelta then return end
+        lastFrame,lastDelta,lastSpeed=f,s.delta,v
         f=f*A(0,0,-s.delta*.065)
         shell:PivotTo(f)
-        for _,p in ipairs(jets) do p.Transparency=s.firing and .23 or 1 end
-        lamp.Color=Color3.fromHex(s.brake>0 and "FF1608" or s.firing and "45FFF0" or "681C1B")
         spin=(spin-v*dt/d.radius)%(2*math.pi)
         for i=1,4 do
             local a=contacts[i]

@@ -20,19 +20,21 @@ lighting.FogStart=1200
 lighting.FogEnd=3500
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
-local road,barriers=scene.build(c)
+local road=scene.build(c)
+local wallField=get("WallField").new(c)
 local Line=get("RacingLine")
 local line=Line.new(c,get("LinePoints"),d)
 local guide=get("TrackFX").new(scene,c,line)
 local motor=get("Motor").new()
 local draw=Body.build(scene,d)
-local rig=Rig.new(d,road,barriers,spawnFrame(c.points[1]))
+local rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]))
 rig.capacity=d.boostSeconds
 local opponents={}
 for i,spec in ipairs(Race.drivers) do
     opponents[i]={draw=Body.build(scene,d,spec),s=d.new()}
 end
-local options={hard=true,pro=false,line=true,high=false,mute=false}
+local options={hard=true,pro=false,line=true,camera=1,high=false,mute=false}
+local views={"CHASE","HIGH CHASE","COCKPIT","NOSE"}
 local held,hud={},nil
 local a,lap,previous
 local phase,count,elapsed="grid",0,0
@@ -56,6 +58,7 @@ local function start(mode)
     a=Race.new(c,mode=="practice",options.hard,options.pro)
     for i,car in ipairs(opponents) do
         car.s=d.new()
+        car.drawTime=0
         local frame=a.bots[i] and spawnFrame(a.bots[i].p) or CFrame.new(0,-2000,0)
         car.draw(frame,car.s,rig.wheels,0,0)
     end
@@ -77,7 +80,10 @@ local function press(action,source)
     if action=="new" then start("grid")
     elseif action=="reset" then recover()
     elseif action=="debug" then hud:toggle()
-    elseif action=="camera" then options.high=not options.high
+    elseif action=="camera" then
+        options.camera=options.camera%#views+1
+        options.high=options.camera==2
+        if phase=="practice" or phase=="race" then toast(views[options.camera],.8) end
     elseif action=="line" then options.line=not options.line
     elseif action=="mute" then options.mute=not options.mute
     elseif action=="tyre" and phase=="grid" then options.hard=not options.hard
@@ -138,11 +144,11 @@ local function simulate(dt)
     local valid=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,rig.road)
     if lap.lap>prior then
         a.records[prior]={time=oldTime+dt-lap.time,valid=valid}
+        rig.s.boost=d.boostSeconds
         if valid then
-            rig.s.boost=d.boostSeconds
             if a.practice then best=lap.best end
             toast("LAP COMPLETE    /    BOOST 100%")
-        else toast("INVALID LAP    /    NO REFILL") end
+        else toast("INVALID LAP    /    BOOST REFILLED") end
     end
     Race.tick(a,c,lap,pos,rig.s,dt,(pos-previous).Magnitude)
     previous=pos
@@ -164,11 +170,11 @@ run.PreSimulation:Connect(function(dt)
 end)
 local delay,boostPull=0,0
 -- Orbit around the current position. Only the view can trail the heading.
-local followed,previousHeading,lag=nil,0,0
+local followed,previousHeading,lag,lastView=nil,0,0,0
 local function chaseHeading(s,dt)
     local heading=s.heading
     local change=(heading-previousHeading+math.pi)%(2*math.pi)-math.pi
-    if followed~=s or phase=="grid" or phase=="finish" or s.speed<1
+    if followed~=s or lastView~=options.camera or phase=="grid" or phase=="finish" or s.speed<1
         or math.abs(change)>math.rad(14) or dt>.15 then
         lag=0
     elseif dt>0 then
@@ -181,7 +187,7 @@ local function chaseHeading(s,dt)
         local limit=math.rad(options.high and 2.8 or 6.4)
         lag=math.clamp(lag*decay+change*(1-decay)*tau/dt,-limit,limit)
     end
-    followed,previousHeading=s,heading
+    followed,previousHeading,lastView=s,heading,options.camera
     return heading-lag
 end
 run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
@@ -197,7 +203,16 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
                     bot.hidden=true
                 end
             else
-                car.draw(spawnFrame(bot.p),car.s,rig.wheels,bot.speed,dt)
+                -- Position/physics remains at full simulation frequency; only
+                -- distant rival assemblies reduce their render update rate.
+                local dx,dz=bot.p.x-cf.Position.X/U,bot.p.z-cf.Position.Z/U
+                local distance=dx*dx+dz*dz
+                local interval=distance>180^2 and 1/15 or distance>85^2 and 1/30 or 0
+                car.drawTime=(car.drawTime or 0)+dt
+                if car.drawTime>=interval then
+                    car.draw(spawnFrame(bot.p),car.s,rig.wheels,bot.speed,car.drawTime)
+                    car.drawTime=0
+                end
             end
         end
     end
@@ -212,6 +227,17 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     local ahead=options.high and (behind*.7+front*.3) or (behind*.42+front*.58)
     local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or .12,0))*U
     local target=60+math.clamp(rig.speed/90,0,1)*(options.high and 11 or 10)+boostPull*5
+    if options.camera==3 then
+        -- Driver eye line, ahead of the helmet mesh and behind the halo.
+        view=cf.Position+(front*.48+V(0,.62,0))*U
+        aim=view+(front*18+V(0,-.36,0))*U
+        target=72+math.clamp(rig.speed/90,0,1)*5+boostPull*3
+    elseif options.camera==4 then
+        -- Front bumper lens, just above the wing and clear of the nose mesh.
+        view=cf.Position+(front*2.89+V(0,.27,0))*U
+        aim=view+(front*18+V(0,-.30,0))*U
+        target=68+math.clamp(rig.speed/90,0,1)*7+boostPull*3
+    end
     if phase=="grid" or phase=="finish" then
         local side=cf.RightVector
         view=cf.Position+(front*4.7+side*(-4.6+math.sin(elapsed*.33)*.65)+V(0,1.45,0))*U
@@ -227,8 +253,8 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     local tone=phase=="lights" and math.ceil(count) or phase=="race" and a.elapsed<.6 and 4 or 0
     options.audio=motor(rig.s,tone,options.mute)
     delay=delay+dt
-    if delay>=1/60 then
-        delay=0
+    if delay>=1/30 then
+        delay=delay%(1/30)
         local active=phase=="race" or phase=="practice"
         local station=Line.station(c,a.progress,cf.Position.X/U,cf.Position.Z/U)
         guide(station,rig.speed,options.line and active)
@@ -244,7 +270,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
             and a.progress%c.length>c.length-230 then status="PIT RIGHT    /    BELOW 100 KM/H"
         elseif a.draft then status="SLIPSTREAM"
         elseif rig.s.firing then status="BOOST"
-        elseif not lap.valid then status="INVALID LAP    /    NO REFILL" end
+        elseif not lap.valid then status="INVALID LAP" end
         hud:update(rig,lap,{x=cf.Position.X/U,z=cf.Position.Z/U},status,a,phase,count,options)
     end
 end)

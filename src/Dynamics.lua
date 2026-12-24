@@ -149,34 +149,36 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     return math.cos(travel)*distance,math.sin(travel)*distance
 end
 
-function D.hitWall(s,nx,nz,forwardX,forwardZ)
-    local angle=s.exitAngle or s.heading
-    local vx,vz=math.cos(angle),math.sin(angle)
+-- The incoming normal component is lost on impact. Shallow contacts slide
+-- along the continuous face; harder ones turn out into the course, not into
+-- a fixed wall-tangent direction. Recovery is short and deterministic.
+function D.hitWall(s,nx,nz,forwardX,forwardZ,dt)
+    local vx,vz=math.cos(s.exitAngle or s.heading),math.sin(s.exitAngle or s.heading)
     if not nx then nx,nz=-vx,-vz end
     local norm=math.sqrt(nx*nx+nz*nz)
     if norm<.001 then return end
     nx,nz=nx/norm,nz/norm
     local impact=clamp(-(vx*nx+vz*nz),0,1)
-    if impact<=.00001 then return end
     local tx,tz=-nz,nx
     local along=vx*tx+vz*tz
-    -- Near square-on, use the barrier's course orientation to resolve the tie.
     if abs(along)<.08 and forwardX then along=tx*forwardX+tz*forwardZ end
     if along<0 then tx,tz=-tx,-tz end
-    local repeatTouch=s.wall>.31 and s.wallX and nx*s.wallX+nz*s.wallZ>.94
+    local repeatTouch=s.wall>.25 and s.wallX and nx*s.wallX+nz*s.wallZ>.85
+    s.wallX,s.wallZ=nx,nz
+    s.wall=.45
+    if impact<.00001 then return end -- rotating corner only; position solver protects the wing
     local tangent=math.sqrt(max(0,1-impact*impact))
-    local keep=math.sqrt((tangent*(.994-.16*impact^2))^2+(.12*impact)^2)
-    if repeatTouch and impact<.15 then keep=1-.15*impact end
+    local keep=math.sqrt((tangent*(.995-.18*impact^2))^2+(.13*impact)^2)
+    -- Avoid repeatedly applying impact braking on each tiny scrape step.
+    if repeatTouch and impact<.30 then keep=math.exp(-(0.08+impact*.9)*(dt or D.maxStep)) end
     s.speed=s.speed*keep
-    local clear=.022+.105*impact
-    local exit=math.atan2(tz+nz*clear,tx+nx*clear)
-    if impact<.18 then
+    local outward=math.rad(2+53*impact^2)
+    local exit=math.atan2(tz*math.cos(outward)+nz*math.sin(outward),tx*math.cos(outward)+nx*math.sin(outward))
+    if impact<.23 then
         s.heading=exit
         s.exitAngle=nil
     else
         s.exitAngle=exit
     end
-    s.wallX,s.wallZ=nx,nz
-    s.wall=.45
 end
 return D

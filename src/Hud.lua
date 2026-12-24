@@ -1,6 +1,10 @@
 local Hud={}
 local ink,white,dim,orange,mint="101820","F7F6F0","AABAC6","FF5B32","5DE4CE"
-local color=Color3.fromHex
+local colors={}
+local function color(hex)
+    if not colors[hex] then colors[hex]=Color3.fromHex(hex) end
+    return colors[hex]
+end
 local function timer(t)
     if not t then return "--:--.---" end
     local ms=math.floor(t*1000+.5)
@@ -146,7 +150,7 @@ function Hud.new(c,player,touch,button)
         label(keys,12,5,254,21,"WASD / ARROWS   Drive",14,white,mono)
         label(keys,12,26,254,21,"SPACE / CTRL    Boost",14,white,mono)
         label(keys,12,47,254,21,"R  Recover   X  Grid   M  Audio",14,dim,mono)
-        label(keys,12,68,254,21,"H  Data    C  View    G  Line",14,dim,mono)
+        label(keys,12,68,254,21,"H Data  C 4 Views  G Line",14,dim,mono)
     else
         local l=racePanel(12,-17,175,157,0,1,1)
         local r=racePanel(-12,-17,175,157,1,1,1)
@@ -168,6 +172,8 @@ function Hud.new(c,player,touch,button)
         pad(r,0,80,80,74,"BRAKE","brake")
         pad(r,90,80,80,74,"GAS","gas","167562")
         pad(r,0,15,170,51,"BOOST","boost","CE4323")
+        local viewPad=racePanel(-16,142,101,38,1,0,.16)
+        action(viewPad,0,0,101,38,"VIEW","camera")
     end
     local self={}
     local debug=false

@@ -23,7 +23,8 @@ function FX.new(scene,c,line)
         strip[i]=p
     end
     local prev,active
-    local limits={}
+    local limits,states={},{}
+    local colors={Color3.fromHex("FF5039"),Color3.fromHex("FFBD36"),Color3.fromHex("53E3C5")}
     local count=math.ceil(c.length/5)
     local step=c.length/count
     return function(progress,speed,enabled)
@@ -45,7 +46,11 @@ function FX.new(scene,c,line)
         for i,p in ipairs(strip) do
             local limit=limits[i]
             local excess=speed-limit
-            p.Color=Color3.fromHex(excess>2 and "FF5039" or excess>-3 and "FFBD36" or "53E3C5")
+            local state=excess>2 and 1 or excess>-3 and 2 or 3
+            if states[i]~=state then
+                p.Color=colors[state]
+                states[i]=state
+            end
         end
     end
 end

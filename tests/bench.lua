@@ -1,6 +1,6 @@
 -- v0.3 deterministic arcade controller tests; no tyre simulation or Studio physics.
 local D,C=dofile("src/Dynamics.lua"),dofile("src/Circuit.lua")
-for _,file in ipairs({"Body","Circuit","Drive.client","Dynamics","Hud","Lab.server","Rig","Scenery"}) do
+for _,file in ipairs({"Body","Circuit","Drive.client","Dynamics","Hud","Lab.server","Rig","Scenery","WallField"}) do
     assert(loadfile("src/"..file..".lua"))
 end
 local abs,sqrt=math.abs,math.sqrt
@@ -80,14 +80,14 @@ assert(boost.boost<.0001 and boost.speed>D.maxSpeed and boost.speed<=D.boostMaxS
 local function complete(hz,invalid)
     local lap=C.new() lap.running=true
     local pos=C.sample(0)
-    local refills=0
+    local validLaps=0
     local speed=86
     for i=1,math.ceil(C.length*3*hz/speed)+2 do
         local p=C.sample(speed*i/hz)
-        if C.advance(lap,1/hz,pos.x,pos.z,p.x,p.z,not invalid) then refills=refills+1 end
+        if C.advance(lap,1/hz,pos.x,pos.z,p.x,p.z,not invalid) then validLaps=validLaps+1 end
         pos=p
     end
-    assert(lap.lap==4 and refills==(invalid and 0 or 3))
+    assert(lap.lap==4 and validLaps==(invalid and 0 or 3))
     if not invalid then assert(abs(lap.best-C.length/speed)<.003) end
 end
 for _,hz in ipairs({30,60,120}) do complete(hz,false) complete(hz,true) end

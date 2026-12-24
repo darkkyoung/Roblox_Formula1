@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v1.3.0"
+NAME = "Formula-BreakwaterGP-v1.4.0"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -16,15 +16,9 @@ subprocess.run([lua, 'tests/handling.lua'], check=True)
 subprocess.run([lua, 'tests/race.lua'], check=True)
 subprocess.run([lua, 'tests/line.lua'], check=True)
 # Replay against the preserved release rather than a second copy of its speed math.
-baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.2.0.rbxlx')
-client = next(m for m in baseline.iter('Item') if m.findtext('Properties/string') == 'Drive')
-camera = 'local delay,boostPull'
-def camera_block(code):
-    return code[code.index(camera):code.index('    local tone=')]
-assert camera_block(client.findtext('Properties/ProtectedString')) == camera_block(
-    Path('src/Drive.client.lua').read_text(encoding='utf-8'))
+baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.3.0.rbxlx')
 with tempfile.TemporaryDirectory() as directory:
-    source = Path(directory)/'Dynamics-v1.2.0.lua'
+    source = Path(directory)/'Dynamics-v1.3.0.lua'
     module = next(m for m in baseline.iter('Item') if m.findtext('Properties/string') == 'Dynamics')
     source.write_text(module.findtext('Properties/ProtectedString'), encoding='utf-8')
     subprocess.run([lua, 'tests/speed_parity.lua', str(source)], check=True)
@@ -111,12 +105,17 @@ assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.it
 assert len(list(parsed.findall(".//Item[@class='Part']")))>110
 zip_path=OUT/(NAME+'.zip')
 with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-    for path in [place,Path('docs/07_BREAKWATER_GP.md'),Path('docs/08_HANDLING_V13.md')]:
-        info=zipfile.ZipInfo(path.name,date_time=(2026,12,23,0,0,0))
+    for path in [place,Path('docs/07_BREAKWATER_GP.md'),Path('docs/09_DRIVING_V14.md')]:
+        info=zipfile.ZipInfo(path.name,date_time=(2026,12,24,0,0,0))
         info.compress_type=zipfile.ZIP_DEFLATED
         data=path.read_bytes()
         if path.name=='07_BREAKWATER_GP.md':
-            data=data.replace(b'v1.0.0',b'v1.3.0')
+            data=data.replace(b'v1.0.0',b'v1.4.0')
+            data=data.decode('utf-8').replace(
+                '추격 시점 전환 / 노면 가이드',
+                '추격·높은 추격·콕핏·노즈 시점 순환 / 노면 가이드').replace(
+                '유효 랩을 마치면 부스트가 가득 찬다. 복귀하거나 게이트를 노면 밖으로 통과한 랩은 베스트와 재충전에서 제외한다.',
+                '랩을 마치면 유효 여부와 관계없이 부스트가 가득 찬다. 복귀하거나 게이트를 노면 밖으로 통과한 랩은 베스트에서만 제외한다.').encode('utf-8')
         z.writestr(info,data)
 with zipfile.ZipFile(zip_path) as z:
     assert z.testzip() is None and z.read(place.name)==place.read_bytes()

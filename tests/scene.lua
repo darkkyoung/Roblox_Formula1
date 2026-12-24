@@ -167,10 +167,11 @@ before=r.root.Position
 run.PreSimulation.call(1/60)
 local movement=r.root.Position-before
 assert(r.s.heading==heading and math.abs(movement:Dot(r.root.CFrame.RightVector))<1e-7)
-workspace.wall=true before=r.root.Position
-run.PreSimulation.call(1/60)
-assert(r.root.Position.X<=before.X+.00001 and r.s.wall>0 and r.speed<5)
-workspace.wall=false
+r:reset(CFrame.lookAt(V(100/.28,0,11/.28),V(100/.28,0,12/.28)),true)
+r.s.speed=70
+for i=1,6 do r:step(1/120,1,0,0,false) end
+assert(r.s.wall>0 and r.speed<15 and r.root.Position.Z*.28<13)
+r:reset(CFrame.lookAt(V(),xx),true)
 workspace.surface="Grass"
 run.PreSimulation.call(1/60)
 assert(not r.road and r.s.surface=="Grass")
@@ -200,11 +201,12 @@ for i=1,60*300 do
     key("Right",delta>.009) key("Left",delta<-.009)
     key("Down",r.speed>director.limit(track,distance+3)*.965)
     key("Space",distance%track.length<450)
+    workspace.surface=(refills==0 and distance>25 and distance<45) and "Grass" or "Asphalt"
     run.PreSimulation.call(1/60)
     if i%120==0 then run.draw(1/30) end
     if #session.records>refills then
         refills=refills+1
-        assert(session.records[refills].valid and r.s.boost==r.capacity)
+        assert(session.records[refills].valid==(refills~=1) and r.s.boost==r.capacity)
     end
     if session.finished then break end
 end
@@ -213,7 +215,7 @@ assert(session.finished and refills==3 and session.rank>=1 and session.rank<=6)
 local sum=0
 for _,entry in ipairs(session.records) do sum=sum+entry.time end
 assert(math.abs(sum-session.finished)<.001)
-print(string.format("PASS | keyboard mock, three laps in %.3fs, rank P%d, %d valid refills",sum,session.rank,refills))
+print(string.format("PASS | keyboard mock, three laps in %.3fs, rank P%d, %d refills (first lap INVALID)",sum,session.rank,refills))
 key("Return",true) frames()
 assert(not session.finished and #session.records==0 and session.elapsed==0 and session.rank==6)
 
@@ -222,7 +224,7 @@ local function cameraLag()
     local p=(r.root.Position-workspace.CurrentCamera.CFrame.Position)
     return math.deg((r.s.heading-math.atan2(p.Z,p.X)+math.pi)%(2*math.pi)-math.pi)
 end
-key("C",true) -- Restore default after the input checks above.
+for _=1,3 do key("C",true) end -- Restore chase after the input checks above.
 for _,high in ipairs({false,true}) do
     if high then key("C",true) end
     for _,hz in ipairs({30,60,120}) do
@@ -266,42 +268,110 @@ for _,high in ipairs({false,true}) do
     end
 end
 
--- A continuous plane on either side. Unlike the basic smoke stub, this checks
--- the actual path and rejects initial overlap as a real shapecast would.
-for _,side in ipairs({-1,1}) do
-    local wall=15/.28
-    local part={CFrame=CFrame.lookAt(V(),xx)}
-    function workspace:Spherecast(p,radius,dir,params)
-        local gap=wall-side*p.Z-radius
-        assert(gap>=-.001,"overlap "..gap)
-        if dir.Z*side>gap and dir.Z*side>0 then
-            return {Distance=dir.Magnitude*gap/(dir.Z*side),Normal=zz*(-side),Instance=part}
-        end
-    end
-    for _,hz in ipairs({30,60,120}) do
-        local prev=1
-        for _,angle in ipairs({5,30,60,90}) do
-            r:reset(CFrame.lookAt(V(),xx),true)
-            r.s.heading=side*math.rad(angle)
-            r.s.speed=70
-            local keep
-            for i=1,4*hz do
-                local speed=r.s.speed
-                r:step(1/hz,1,0,0,false)
-                if r.s.wall>0 and not keep then keep=r.speed/speed end
-            end
-            assert(keep and keep<prev and keep>0)
-            assert(angle~=5 or keep>.95)
-            assert(angle~=90 or keep<.18)
-            assert(not r.s.exitAngle and r.root.CFrame.LookVector.X>.96 and side*r.root.Position.Z<wall-2/.28)
-            prev=keep
-        end
-        r:reset(CFrame.lookAt(V(0,0,side*13/.28),V(1,0,side*13/.28)),true)
-        r.s.speed=50
-        for _=1,hz*2 do r:step(1/hz,1,0,side,false) end
-        assert(r.root.Position.X*.28>70 and r.speed>32)
-        for _=1,hz do r:step(1/hz,1,0,-side,false) end
-        assert(r.root.Position.Z*.28*side<8)
+-- Actual circuit wall field, including both sides of every mitered corner.
+key("X",true) key("P",true)
+local wall=dofile("src/WallField.lua").new(track)
+for _,mode in ipairs({3,4}) do
+    key("C",true)
+    r:reset(CFrame.lookAt(V(),xx),true)
+    run.draw(1/60)
+    local cam=workspace.CurrentCamera.CFrame
+    local p=(cam.Position-r.root.Position)*.28
+    assert(math.abs(p.X-(mode==3 and .48 or 2.89))<.00001)
+    assert(math.abs(p.Y-(mode==3 and .62 or .27))<.00001)
+    assert(cam.LookVector.X>.999 and cam.LookVector.Y<0)
+    r.s.heading=math.pi/2
+    r.root.CFrame=CFrame.lookAt(V(),zz)
+    run.draw(1/60)
+    assert(workspace.CurrentCamera.CFrame.LookVector.Z>.999)
+end
+key("C",true)
+run.draw(1/60)
+assert(workspace.CurrentCamera.CFrame.Position.Z<r.root.Position.Z)
+print("PASS | C cycles chase, high chase, cockpit, nose and back")
+
+-- Compare the analytic footprint with the actual generated barrier rectangles,
+-- not only a mock plane or the solver's own signed distance.
+local boxes={}
+for _,p in ipairs(parts) do
+    if p.Name=="Barrier" then
+        local f=p.CFrame.LookVector
+        boxes[#boxes+1]={x=p.Position.X*.28,z=p.Position.Z*.28,fx=f.X,fz=f.Z,
+            l=p.Size.Z*.28/2,w=p.Size.X*.28/2}
     end
 end
-print("PASS | both walls at 5/30/60/90 deg, scrape and steer away at 30/60/120 Hz")
+local function noVisibleOverlap(x,z,angle)
+    local fx,fz=math.cos(angle),math.sin(angle)
+    local rx,rz=-fz,fx
+    x,z=x+.34*fx,z+.34*fz
+    for _,b in ipairs(boxes) do
+        local dx,dz=x-b.x,z-b.z
+        if math.abs(dx)<b.l+3.5 and math.abs(dz)<b.l+3.5 then
+            local bx,bz=b.fx,b.fz
+            local sx,sz=-bz,bx
+            local function separated(ax,az)
+                return math.abs(dx*ax+dz*az)>=
+                    2.52*math.abs(ax*fx+az*fz)+1.03*math.abs(ax*rx+az*rz)+
+                    b.l*math.abs(ax*bx+az*bz)+b.w*math.abs(ax*sx+az*sz)-.001
+            end
+            assert(separated(fx,fz) or separated(rx,rz) or separated(bx,bz) or separated(sx,sz),"rendered wall overlap")
+        end
+    end
+end
+local function trial(face,angle,hz,initial)
+    local angleR=math.rad(angle)
+    local fx=face.tx*math.cos(angleR)-face.nx*math.sin(angleR)
+    local fz=face.tz*math.cos(angleR)-face.nz*math.sin(angleR)
+    initial=2.86*math.sin(angleR)+1.03*math.cos(angleR)+.17
+    local x,z=face.x+face.tx*face.len*.5+face.nx*initial,
+        face.z+face.tz*face.len*.5+face.nz*initial
+    local p=V(x/.28,0,z/.28)
+    r:reset(CFrame.lookAt(p,p+V(fx,0,fz)),true)
+    r.s.speed=70
+    local keep
+    for i=1,math.floor(.9*hz) do
+        local v=r.s.speed
+        r:step(1/hz,1,0,0,false)
+        local pos=r.root.Position*.28
+        assert(wall:penetration(pos.X,pos.Z,r.s.heading)<.006,"footprint penetrates track wall")
+        noVisibleOverlap(pos.X,pos.Z,r.s.heading)
+        if r.s.wall>0 and not keep then keep=r.speed/v end
+    end
+    return assert(keep,string.format("no contact at angle %d, %d Hz, face %.1f %.1f",angle,hz,face.x,face.z))
+end
+for _,hz in ipairs({30,60,120}) do
+    for _,index in ipairs({10,25,31,#track.points+9,#track.points+24,#track.points+30}) do
+        for _,angle in ipairs({10,30,60,90}) do
+            local keep=trial(wall.faces[index],angle,hz,3.2)
+            assert(keep>0 and keep<1.01,string.format("keep %.5f, face %d, angle %d, hz %d",keep,index,angle,hz))
+            if angle>=85 then assert(keep<.25,"head-on not slowed") end
+        end
+    end
+end
+-- Directly resolve every visible seam, including the closing seam and hairpin.
+for _,face in ipairs(wall.faces) do
+    local x,z=face.x+face.nx*.5,face.z+face.nz*.5
+    local angle=math.atan2(face.tz,face.tx)+math.pi/4
+    local xx,zz,hit=wall:resolve(x,z,angle)
+    assert(hit and wall:penetration(xx,zz,angle)<.006,"seam")
+    noVisibleOverlap(xx,zz,angle)
+end
+for _,side in ipairs({-1,1}) do
+    for _,hz in ipairs({30,60,120}) do
+        local pos=V(100/.28,0,side*13.2/.28)
+        r:reset(CFrame.lookAt(pos,pos+xx),true)
+        r.s.speed=50
+        for i=1,hz*2 do
+            r:step(1/hz,1,0,side,false)
+            local p=r.root.Position*.28
+            noVisibleOverlap(p.X,p.Z,r.s.heading)
+        end
+        assert(r.root.Position.X*.28>180 and r.s.speed>40,"scrape stalled")
+        for i=1,hz do r:step(1/hz,1,0,-side,false) end
+        assert(side*r.root.Position.Z*.28<8,"steer away failed")
+    end
+end
+local q,n=wall.queries,wall.near
+for i=1,120 do wall:resolve(100+i*.5,0,0) end
+assert(wall.queries-q==120 and wall.near==n,"broadphase did not skip open track")
+print("PASS | analytic barriers: both sides, curved joints, 10-90 deg impacts and 30/60/120 Hz; "..#wall.faces.." seams")
