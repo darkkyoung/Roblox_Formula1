@@ -7,6 +7,7 @@ local function get(name) return require(pack:WaitForChild(name)) end
 local d,c,scene=get("Dynamics"),get("Circuit"),get("Scenery")
 local Rig,Body,Hud,Race=get("Rig"),get("Body"),get("Hud"),get("Race")
 local Effects,Splits=get("ImpactFX"),get("Splits")
+local Traffic=get("Traffic")
 local U=1/.28
 local V=Vector3.new
 local function spawnFrame(p) return scene.frame(p)*CFrame.new(0,d.height*U,0) end
@@ -75,7 +76,7 @@ local function start(mode)
     if mode=="practice" then lap.best=best end
     rig:reset(spawnFrame(c.points[1]),true)
     previous=rig.root.Position/U
-    a=Race.new(c,mode=="practice",options.hard,options.pro)
+    a=Race.new(c,mode=="practice",options.hard,options.pro,line)
     for i,car in ipairs(opponents) do
         car.s=d.new()
         car.drawTime=0
@@ -95,6 +96,7 @@ local function recover()
     a.progress=Race.project(c,lap,previous)
     lap.valid=false
     if phase=="race" then
+        a.ghost=true
         a.recovery=1.25
         toast("RECOVERY    +1.25 s")
     else toast("RECOVERED   /   LAP INVALID") end
@@ -161,6 +163,10 @@ local function flag(action)
     for _,v in pairs(held) do if v==action then return 1 end end
     return 0
 end
+local function advanceTraffic(s,x,z,h,offset)
+    Race.move(a,c,s,x,z,h,offset,false)
+    return Traffic.resolve(a,c,d,s,x,z)
+end
 local function simulate(dt)
     elapsed=elapsed+dt
     if phase=="grid" or phase=="finish" then return end
@@ -188,11 +194,13 @@ local function simulate(dt)
     Race.tune(a,rig.s)
     if a.pit>0 or (a.recovery or 0)>0 then
         a.recovery=math.max(0,(a.recovery or 0)-dt)
+        a.ghost=true
         rig.speed=0 rig.velocity=0
+        rig.s.crash=nil
         rig.s.speed=0 rig.s.firing=false rig.s.gas=0 rig.s.yaw=0 rig.s.delta=0
         rig.s.rpm=3000 rig.s.gear=1
     else
-        rig:step(dt,gas,flag("brake"),flag("right")-flag("left"),flag("boost")>0)
+        rig:step(dt,gas,flag("brake"),flag("right")-flag("left"),flag("boost")>0,not a.practice and advanceTraffic or nil)
     end
     if not rig.grounded then recover() end
     local pos=rig.root.Position/U
@@ -257,6 +265,8 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     for i,bot in ipairs(a.bots) do
         local car=opponents[i]
         car.s.brake=bot.braking and 1 or 0
+        car.s.delta=bot.delta
+        car.s.firing=bot.firing
         if phase~="finish" and phase~="grid" then
             if bot.finish and a.elapsed-bot.finish>3 then
                 if not bot.hidden then
@@ -339,6 +349,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif wrong then status="WRONG WAY"
         elseif missed then status=mobile and "MISSED GATE   /   RESET" or "MISSED GATE   /   PRESS R"
         elseif rig.s.wall>0 then status="WALL CONTACT"
+        elseif rig.s.impact and rig.s.impact.kind=="car" and rig.s.impact.age<.32 then status="CAR CONTACT"
         elseif not rig.road or (rig.s.offroad or 0)>=.5 then status="OFF TRACK"
         elseif phase=="race" and lap.lap<Race.laps and a.servicedLap~=lap.lap
             and a.progress%c.length>c.length-230 then status="PIT RIGHT    /    BELOW 100 KM/H"

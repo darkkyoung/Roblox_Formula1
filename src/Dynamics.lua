@@ -1,9 +1,10 @@
 -- Direct arcade movement. Steering strength depends on key duration, never angular momentum.
--- Units: metres, seconds, radians. No simulated tyres, forces, yaw inertia or slip.
+-- Metres, kg, seconds, radians. Rigid-body state exists only following contact.
 local D={
     radius=.35,front=1.815,rear=1.485,track=1.60,height=.35,
     boostSeconds=5,maxSpeed=318/3.6,boostMaxSpeed=348/3.6,
-    maxStep=1/120, reboundThreshold=3.5, reboundMax=9.0, wallClearance=1.55
+    maxStep=1/120, reboundThreshold=3.5, wallClearance=1.55,
+    mass=800,inertia=1900,restitution=.20,friction=.17
 }
 local min,max,abs=math.min,math.max,math.abs
 local function clamp(x,a,b) return min(b,max(a,x)) end
@@ -104,7 +105,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     local hit=s.impact
     if hit and hit.age<2 then hit.age=hit.age+dt end
     -- A blocked nose cannot store an invisible launch or spend a boost charge.
-    local normal=s.rebound or (s.contactX and s.wallLatch)
+    local normal=(s.crash or s.contactX) and s.wallLatch
     local blocked=normal and (math.cos(s.heading)*normal.x+math.sin(s.heading)*normal.z)<-.985
     local usable=not blocked and boost and s.gas>0 and s.boost>0
     local used=usable and min(dt,s.boost) or 0
@@ -118,6 +119,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
         s.cap=math.min(s.cap,runoff+(s.cap-runoff)*(1-terrain)^2)
     end
     local old=s.speed
+    if s.crash then s.crash.old=old end
     local kph=old*3.6
     local command,yawCommand=steer(s,kph,dt)
     local steering=abs(command)
@@ -184,95 +186,123 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     return math.cos(s.heading)*distance,math.sin(s.heading)*distance
 end
 
--- During impact, s.speed carries the surviving drive along the barrier.
--- Keep the push normal to the struck face. Linear decay integrates exactly
--- even if a long frame straddles the end of the impulse.
-function D.wallMotion(s,dx,dz,dt)
-    local pulse=s.rebound
-    local handoff=s.release
-    if not pulse and not s.contactX and not handoff then return dx,dz end
-    local nx,nz=s.contactX,s.contactZ
-    local push,free=0,0
-    if pulse then
-        nx,nz=pulse.x,pulse.z
-        local before=pulse.left
-        pulse.left=max(0,before-dt)
-        push=pulse.peak*(before^2-pulse.left^2)/(2*pulse.duration)
-        if pulse.left==0 then
-            s.rebound=nil
-            -- Blend the normal component back in instead of snapping into
-            -- the wall one frame after the bounce ends.
-            pulse.left=.125
-            s.release=pulse
-            s.motionBlend=0
-        end
-    elseif handoff then
-        nx,nz=handoff.x,handoff.z
-        handoff.left=max(0,handoff.left-dt)
-        local u=1-handoff.left/.125
-        free=u*u*(3-2*u)
-        if handoff.left==0 then s.release=nil end
+-- Two planar rigid bodies, or one against a fixed face (b=nil).
+-- n points from B to A. Lever arms are relative to the respective centres.
+-- Solve normal restitution and tangential sticking together. If the latter
+-- exceeds the Coulomb cone, solve again on the sliding boundary.
+function D.solve(a,b,nx,nz,ax,az,bx,bz,e,mu)
+    local invM,invI=1/D.mass,1/D.inertia
+    local tx,tz=-nz,nx
+    local an,at=ax*nz-az*nx,ax*tz-az*tx
+    local bn,bt=bx*nz-bz*nx,bx*tz-bz*tx
+    local vx=a.vx-(b and b.vx or 0)
+    local vz=a.vz-(b and b.vz or 0)
+    local vn=vx*nx+vz*nz+an*a.omega-bn*(b and b.omega or 0)
+    if vn>=-1e-7 then return 0,0 end
+    local vt=vx*tx+vz*tz+at*a.omega-bt*(b and b.omega or 0)
+    local im=b and 2*invM or invM
+    local nn,tt=im+(an*an+bn*bn)*invI,im+(at*at+bt*bt)*invI
+    local nt=(an*at+bn*bt)*invI
+    local rhs=-(1+e)*vn
+    local jt=(-vt*nn-rhs*nt)/(nn*tt-nt*nt)
+    local jn=(rhs-nt*jt)/nn
+    if abs(jt)>mu*jn then
+        local ratio=jt<0 and -mu or mu
+        jn=rhs/(nn+ratio*nt)
+        jt=jn*ratio
     end
-    local inward=dx*nx+dz*nz
-    if inward>=0 then
-        if handoff then s.release=nil end
-        return dx+nx*push,dz+nz*push
+    local dx,dz=(nx*jn+tx*jt)*invM,(nz*jn+tz*jt)*invM
+    a.vx,a.vz=a.vx+dx,a.vz+dz
+    a.omega=a.omega+(an*jn+at*jt)*invI
+    if b then
+        b.vx,b.vz=b.vx-dx,b.vz-dz
+        b.omega=b.omega-(bn*jn+bt*jt)*invI
     end
-    local distance=math.sqrt(dx*dx+dz*dz)
-    local tx,tz=dx-inward*nx,dz-inward*nz
-    local along=math.sqrt(tx*tx+tz*tz)
-    local scale=distance/max(along,distance*.18,1e-9)
-    if handoff then
-        scale=scale+(1-scale)*free
-        push=inward*free
-        s.motionBlend=free
-    elseif not pulse then
-        push=-min(-inward,.025)
-    end
-    return tx*scale+nx*push,tz*scale+nz*push
+    return jn,jt
 end
 
-function D.hitWall(s,nx,nz,dt)
-    local vx,vz=math.cos(s.heading),math.sin(s.heading)
-    if not nx then nx,nz=-vx,-vz end
+function D.velocity(s)
+    local a=s.crash
+    if a then return a.vx,a.vz,a.omega end
+    return s.speed*math.cos(s.heading),s.speed*math.sin(s.heading),0
+end
+function D.adopt(s,a)
+    local along=a.vx*math.cos(s.heading)+a.vz*math.sin(s.heading)
+    s.speed=max(0,along)
+    s.crash=a
+    transmission(s)
+end
+
+-- Only the surplus motion after an impulse is dynamic. Drive torque still
+-- comes from step(). The chassis can briefly roll backwards and slide across
+-- the tyres. Friction cannot reverse either residual component.
+local function dissipate(v,force,rate,dt)
+    local bias=force/rate
+    local q=max(0,(abs(v)+bias)*math.exp(-rate*dt)-bias)
+    return v<0 and -q or q
+end
+function D.wallMotion(s,dx,dz,dt)
+    local a=s.crash
+    if not a then return dx,dz end
+    local decay=math.exp(-11*dt)
+    local yaw=a.omega*(1-decay)/11
+    s.heading=(s.heading+yaw+math.pi)%(2*math.pi)-math.pi
+    a.omega=a.omega*decay
+    local fx,fz=math.cos(s.heading),math.sin(s.heading)
+    local vx,vz=a.vx,a.vz
+    local long=vx*fx+vz*fz
+    local side=vz*fx-vx*fz
+    if long<0 then
+        long=dissipate(long,9+3*s.offroad+5*s.gas+15*s.brake,1.34,dt)
+    else
+        long=max(0,long+s.speed-a.old)
+    end
+    local n=s.wallLatch
+    if n and vx*n.x+vz*n.z>0 then
+        side=dissipate(side,6+3*s.offroad,1.32,dt)
+    else
+        side=dissipate(side,13+6*s.offroad,2.9,dt)
+    end
+    a.vx,a.vz=fx*long-fz*side,fz*long+fx*side
+    s.speed=max(0,long)
+    transmission(s)
+    if abs(a.omega)<.003 and abs(side)<.002 and long>=0 then s.crash=nil end
+    return (vx+a.vx)*dt*.5,(vz+a.vz)*dt*.5
+end
+
+function D.hitWall(s,nx,nz,dt,rx,rz)
+    local fx,fz=math.cos(s.heading),math.sin(s.heading)
+    if not nx then nx,nz=-fx,-fz end
     local norm=math.sqrt(nx*nx+nz*nz)
     if norm<.001 then return end
     nx,nz=nx/norm,nz/norm
-    local impact=clamp(-(vx*nx+vz*nz),0,1)
+    local vx,vz,omega=D.velocity(s)
+    local approach=-(vx*nx+vz*nz)
     local same=s.wallLatch and nx*s.wallLatch.x+nz*s.wallLatch.z>.80
     s.contactX,s.contactZ=nx,nz
     s.wall=.30
-    -- The tail can touch while steering out. Correct overlap without kicking.
-    if impact<.00001 then return end
-    s.release=nil
-    if same then
-        -- A seam can shift the face normal a little mid-pulse. Retain the
-        -- outgoing impulse. Repeated pressure on the wall adds only friction.
-        if not s.rebound then
-            s.speed=max(0,s.speed-(1.4+35*impact^1.65)*(dt or D.maxStep))
-            if impact>.995 then s.speed=0 end
-        end
-    else
+    -- Position correction alone may bring the tail against the wall.
+    if approach<=1e-7 then return end
+    local entry=math.sqrt(vx*vx+vz*vz)
+    local strike=not same and approach>=D.reboundThreshold
+    local a={vx=vx,vz=vz,omega=omega}
+    -- The resultant of a deforming wing acts inboard of its outer tip.
+    -- A sustained rub is a non-bouncing support constraint at the centre.
+    local arm=strike and .155 or 0
+    local ax,az=(rx or 0)*arm,(rz or 0)*arm
+    local jn,jt=D.solve(a,nil,nx,nz,ax,az,0,0,strike and D.restitution or 0,D.friction)
+    if jn==0 then return end
+    if not same then
         s.wallLatch={x=nx,z=nz}
-        local entry=s.speed
-        local normalSpeed=entry*impact
-        local tangent=math.sqrt(max(0,1-impact*impact))
-        local fade=clamp((tangent-.035)/.46,0,1)
-        -- Light sideswipes keep almost all of their speed. Near a direct
-        -- hit, bleed off the last sideways component rather than picking a side.
-        s.speed=entry*tangent*(1-.38*impact)*fade*fade*(3-2*fade)
-        local peak=min(D.reboundMax,.22*max(0,normalSpeed-D.reboundThreshold)*(.48+.52*impact))
-        local duration=.155+.11*impact
-        s.rebound=nil
-        if peak>.18 then
-            s.rebound={x=nx,z=nz,peak=peak,duration=duration,left=duration}
-        end
-        s.impact={x=nx,z=nz,age=0,entry=entry,angle=math.deg(math.asin(impact)),
-            lateral=vz*nx-vx*nz,strength=clamp((normalSpeed-3.5)/35,0,1),
-            push=0,duration=duration,exit=s.speed}
+        local angle=math.asin(clamp(approach/entry,0,1))
+        s.impact={x=nx,z=nz,age=0,entry=entry,angle=math.deg(angle),
+            lateral=(vz*nx-vx*nz)/entry,strength=clamp((approach-3.5)/35,0,1),
+            push=0,duration=1.6,exit=math.sqrt(a.vx*a.vx+a.vz*a.vz),
+            armX=rx,armZ=rz,normalImpulse=jn,frictionImpulse=jt,
+            outgoing=a.vx*nx+a.vz*nz,spin=a.omega,bounce=strike}
     end
+    D.adopt(s,a)
     if s.speed<6 then s.wallSteer=1.4 end
-    transmission(s)
 end
 function D.leaveWall(s)
     s.contactX,s.contactZ=nil,nil

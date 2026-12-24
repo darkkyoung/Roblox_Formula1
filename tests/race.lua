@@ -1,14 +1,17 @@
 local c=dofile("src/Circuit.lua")
 local race=dofile("src/Race.lua")
 local d=dofile("src/Dynamics.lua")
+local line=dofile("src/RacingLine.lua").new(c,dofile("src/LinePoints.lua"),d)
 local function finish(speed,pro)
-    local a=race.new(c,false,true,pro)
+    local a=race.new(c,false,true,pro,line)
     local lap=c.new()
     local s=d.new()
+    s.speed=speed
     lap.running=true
     local p=c.sample(0)
     for i=1,6000 do
         local q=c.sample(i*.1*speed)
+        s.heading=math.atan2(q.dz,q.dx)
         c.advance(lap,.1,p.x,p.z,q.x,q.z,true)
         race.tick(a,c,lap,{X=q.x,Z=q.z},s,.1,.1*speed)
         p=q

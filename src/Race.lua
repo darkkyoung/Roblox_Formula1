@@ -1,10 +1,10 @@
 -- Local sprint director. Progress is bounded by the next ordered gate.
 local Race={laps=3,drivers={
-    {name="MIRA",color="39DBCE",lane=-3.6,pace=1.03},
-    {name="SOL", color="FFC540",lane= 2.8,pace=1.00},
-    {name="NIKO",color="668BFF",lane=-1.9,pace=.975},
-    {name="JIN", color="ED69B4",lane= 3.9,pace=.94},
-    {name="RIO", color="ACEE52",lane=-3.0,pace=.91}
+    {name="MIRA",number="08",accent="E0FFF4",trim="0B3136",style=1,color="1DD9C4",lane=-3.6,pace=1.03},
+    {name="SOL",number="23",accent="FF5A19",trim="261C34",style=2,color="FFC033",lane= 2.8,pace=1.00},
+    {name="NIKO",number="44",accent="97E9FF",trim="112059",style=3,color="4869FA",lane=-1.9,pace=.975},
+    {name="JIN",number="72",accent="F8E4F7",trim="441D49",style=4,color="F455A8",lane= 3.9,pace=.94},
+    {name="RIO",number="95",accent="D9FF7E",trim="173527",style=5,color="9CED32",lane=-3.0,pace=.91}
 }}
 local min,max,abs,sqrt=math.min,math.max,math.abs,math.sqrt
 local function clamp(x,l,h) return max(l,min(x,h)) end
@@ -36,15 +36,43 @@ function Race.offset(c,s,lane)
     p.z=p.z+p.dx*lane
     return p
 end
-function Race.new(c,practice,hard,pro)
+-- The guide is sampled once, independent of whether the HUD displays it.
+-- Store a signed lateral position and a braking envelope for every station.
+local function makePlan(c,line)
+    if c.plan then return end
+    c.plan={}
+    for i,v in ipairs(c.profile) do
+        local s=(i-1)*c.stride
+        local p,q=c.sample(s),line(s)
+        local u,w=c.sample(s-6),c.sample(s+6)
+        local radiusInv=(u.dx*w.dz-u.dz*w.dx)/12
+        local lane=(q.z-p.z)*p.dx-(q.x-p.x)*p.dz
+        c.plan[i]={lane=clamp(lane,-6,6),speed=.74*q.limit+.26*v,curve=radiusInv}
+    end
+    for i=#c.plan*2,1,-1 do
+        local p,q=c.plan[(i-1)%#c.plan+1],c.plan[i%#c.plan+1]
+        p.speed=min(p.speed,sqrt(q.speed^2+2*17*c.stride))
+    end
+end
+local function plan(c,at)
+    local t=(at%c.length)/c.stride
+    local j=math.floor(t)
+    local a,b=c.plan[j%#c.plan+1],c.plan[(j+1)%#c.plan+1]
+    local f=t-j
+    return a.lane+(b.lane-a.lane)*f,a.speed+(b.speed-a.speed)*f,a.curve+(b.curve-a.curve)*f
+end
+function Race.new(c,practice,hard,pro,line)
     Race.prepare(c)
     local a={practice=practice,hard=hard,pro=pro,elapsed=0,rank=6,
-        wear=0,pit=0,stops=0,servicedLap=0,progress=0,bots={},draft=false,records={}}
+        wear=0,pit=0,stops=0,servicedLap=0,progress=0,bots={},draft=false,records={},
+        player={speed=0,progress=0,lane=0,lat=0},contacts=0}
     if practice then a.rank=1 return a end
+    makePlan(c,line)
     for i,spec in ipairs(Race.drivers) do
         local dist=(6-i)*8
-        a.bots[i]={spec=spec,progress=dist,lane=spec.lane,speed=0,
-            p=Race.offset(c,dist,spec.lane),braking=false}
+        a.bots[i]={spec=spec,progress=dist,lane=spec.lane,speed=0,lat=0,boost=5,
+            p=Race.offset(c,dist,spec.lane),braking=false,delta=0,passes=0,
+            reach=(pro and .895 or .78)-.013*i,limit=100,chargedLap=0}
     end
     return a
 end
@@ -73,8 +101,182 @@ function Race.tune(a,s)
     s.handling=(a.practice and 1 or (a.hard and 1 or 1.055))*(1-.16*tired)
     s.topFactor=1-.15*tired
 end
+-- Positive gaps mean "in front". Use cyclic distance to see lapped cars too.
+local function gap(c,b,o)
+    return (o.progress-b.progress+c.length*.5)%c.length-c.length*.5
+end
+local function openLane(a,c,b,lead,lane)
+    if abs(lane)>5.87 then return false end
+    for index=0,#a.bots do
+        local o=a.bots[index] or a.player
+        if o~=b and o~=lead and not o.finish and not o.absent then
+            local dist=gap(c,b,o)
+            local future=dist+.55*(o.speed-b.speed)
+            if min(abs(dist),abs(future))<8.5 and abs(o.lane+.32*o.lat-lane)<2.65 then return false end
+        end
+    end
+    return true
+end
+local function decide(a,c,b)
+    local closest,front,sideCar,sideGap,blocked=1e4,nil,nil,9,false
+    b.limit=100
+    b.tow=false
+    if b.pass then
+        local g=gap(c,b,b.pass)
+        if g< -7 or g>49 or b.pass.finish or b.pass.absent then
+            if g< -7 and g> -15 then b.passes=b.passes+1 end
+            b.pass=nil
+        end
+    end
+    for index=0,#a.bots do
+        local o=a.bots[index] or a.player
+        if o~=b and not o.finish and not o.absent then
+            local dist=gap(c,b,o)
+            local lateral=o.lane-b.lane
+            if dist>5 and dist<32 and abs(lateral)<2.1 and b.speed>25 then b.tow=true end
+            if dist>0 and dist<closest and dist<clamp(15+1.12*(b.speed-o.speed),14,47) then
+                -- A clear lane now may cross the lead car at the apex.
+                local t=clamp((dist-5)/max(1,b.speed-o.speed),0,.8)
+                local at=plan(c,b.progress+b.speed*t)*b.reach
+                local predicted=o.lane+clamp(o.lat*t,-2,2)-at
+                if abs(lateral)<2.65 or math.abs(predicted)<2.8 or predicted*lateral<0 then
+                    front,closest,blocked=o,dist,abs(lateral)<2.65
+                end
+            end
+            if abs(dist)<sideGap and abs(lateral)<3.4 then
+                sideGap,sideCar=abs(dist),o
+            end
+        end
+    end
+    if front and not b.pass and (b.speed-front.speed>1.1 or closest<9) then
+        local direction=front.lane>b.lane and -1 or 1
+        if abs(front.lane-b.lane)<.28 then direction=front.lane>0 and -1 or 1 end
+        for _,sign in ipairs({direction,-direction}) do
+            local lane=front.lane+sign*3.04
+            if openLane(a,c,b,front,lane) then
+                b.pass,b.passSide=front,sign
+                break
+            end
+        end
+    end
+    if front and (blocked or not b.pass) then
+        local loss=b.pass and 5.8 or 8.2
+        local braking=math.max(0,closest-loss)
+        b.limit=max(0,min(front.speed+(closest-loss)*2.05,sqrt(front.speed^2+38*braking)))
+    end
+    b.neighbour=sideCar
+end
+local function drive(a,c,b,dt,now)
+    local old,dist=b.speed,b.progress
+    local lane,base,curvature=plan(c,dist)
+    local preview=clamp(4+old*.20,4,17)
+    local nextLane,upcoming=plan(c,dist+preview)
+    local _,future=plan(c,dist+max(38,old*1.16))
+    local target=nextLane*b.reach
+    if b.pass then
+        -- Stay on the selected side until our rear wing clears the other car.
+        local boundary=b.pass.lane+b.passSide*3.04
+        target=b.passSide>0 and max(target,boundary) or min(target,boundary)
+    end
+    local other=b.neighbour
+    if other and abs(gap(c,b,other))<8 then
+        local side=other.lane-b.lane
+        if abs(side)>.05 then
+            target=side>0 and min(target,other.lane-2.66) or max(target,other.lane+2.66)
+        end
+    end
+    target=clamp(target,-5.85,5.85)
+    local error=abs(b.lane-lane*b.reach)
+    local accel=old<26 and 10.35 or old<48 and 8.0 or old<65 and 4.55 or 2.25
+    local pace=(a.pro and .969 or .797)*b.spec.pace
+    local desired=min(base*pace,b.limit)
+    if error>2.2 and abs(curvature)>.005 then desired=desired*(1-min(.13,.019*(error-2.2))) end
+    local charge=b.boost>0 and old>31 and future>old+4 and desired>old+1.1 and upcoming>58
+        and (b.pass or future>68 or dist%c.length>c.length-240)
+    b.firing=charge
+    local use=charge and min(dt,b.boost) or 0
+    b.boost=b.boost-use
+    local cap=charge and 348/3.6 or 318/3.6
+    accel=accel*(1+.35*use/dt)*(b.tow and 1.17 or 1)
+    b.speed=clamp(min(cap,desired),max(0,old-(b.limit<base*pace and 25 or 20)*dt),old+accel*dt)
+    b.braking=b.speed<old-.6*dt
+    -- Lateral travel consumes part of the speed budget. Correct the station
+    -- increment for the shorter radius on the inside of a bend.
+    local speed=(old+b.speed)*.5
+    local want=clamp((target-b.lane)*speed/preview,-11,11)*min(1,speed/18)
+    b.lat=b.lat+clamp(want-b.lat,-31*dt,31*dt)
+    b.lat=clamp(b.lat,-speed*.32,speed*.32)
+    local sideStep,alongStep=0,0
+    if b.slideX then
+        local path=c.sample(dist)
+        local fade=math.exp(-5.5*dt)
+        local scale=(1-fade)/5.5
+        sideStep=(b.slideZ*path.dx-b.slideX*path.dz)*scale
+        alongStep=(b.slideX*path.dx+b.slideZ*path.dz)*scale
+        b.slideX,b.slideZ=b.slideX*fade,b.slideZ*fade
+        b.spin=(b.spin or 0)+b.omega*(1-math.exp(-11*dt))/11
+        b.omega=b.omega*math.exp(-11*dt)
+        if abs(b.slideX)+abs(b.slideZ)+abs(b.omega)<.001 then
+            b.slideX,b.slideZ,b.omega=nil,nil,nil
+        end
+    end
+    b.lane=clamp(b.lane+b.lat*dt+sideStep,-6.7,6.7)
+    local along=sqrt(max(0,speed*speed-b.lat*b.lat))
+    local advance=(along*dt+alongStep)/max(.74,1-curvature*b.lane)
+    b.progress=dist+advance
+    local lap=math.floor(b.progress/c.length)
+    if lap>b.chargedLap then b.boost,b.chargedLap=5,lap end
+    if b.progress>=Race.laps*c.length then
+        b.finish=now-dt*(b.progress-Race.laps*c.length)/max(advance,.001)
+        b.firing=false
+    end
+    local p=Race.offset(c,b.progress,b.lane)
+    local yaw=math.atan2(b.lat,max(.05,along))+(b.spin or 0)
+    local x,z=math.cos(yaw),math.sin(yaw)
+    p.dx,p.dz=p.dx*x-p.dz*z,p.dz*x+p.dx*z
+    b.p=p
+    b.delta=clamp(curvature*3.3+.038*(want-b.lat),-.43,.43)
+    if b.spin then b.spin=b.spin*math.exp(-4*dt) end
+end
+function Race.move(a,c,s,x,z,dt,offset,absent)
+    if a.practice or dt<=0 then return end
+    local player=a.player
+    player.absent=absent
+    local station=a.progress
+    for _=1,2 do
+        local p=c.sample(station)
+        station=station+clamp((x-p.x)*p.dx+(z-p.z)*p.dz,-12,12)
+    end
+    local p=c.sample(station)
+    player.lane=(z-p.z)*p.dx-(x-p.x)*p.dz
+    player.progress=station
+    player.speed=s.speed*(math.cos(s.heading)*p.dx+math.sin(s.heading)*p.dz)
+    player.lat=s.speed*(math.sin(s.heading)*p.dx-math.cos(s.heading)*p.dz)
+    -- All five decisions see the same snapshot. The path follower runs every
+    -- substep, tactical decisions are refreshed at 20 Hz.
+    a.decision=(a.decision or 0)-dt
+    if a.decision<=0 then
+        a.decision=.05
+        for _,b in ipairs(a.bots) do if not b.finish then decide(a,c,b) end end
+    end
+    for _,b in ipairs(a.bots) do
+        if not b.finish then
+            drive(a,c,b,dt,a.elapsed+offset)
+        else
+            b.speed=max(0,b.speed-dt*15)
+            b.progress=b.progress+dt*b.speed
+            b.p=Race.offset(c,b.progress,b.lane)
+        end
+    end
+    a.moved=true
+end
 function Race.tick(a,c,lap,pos,s,dt,travel)
     if a.finished then return end
+    if not a.moved and not a.practice then
+        local n=math.ceil(dt*60)
+        for j=1,n do Race.move(a,c,s,pos.X,pos.Z,dt/n,j*dt/n,a.pit>0 or (a.recovery or 0)>0) end
+    end
+    a.moved=false
     a.elapsed=a.elapsed+dt
     a.progress=Race.project(c,lap,pos)
     a.draft=false
@@ -85,34 +287,12 @@ function Race.tick(a,c,lap,pos,s,dt,travel)
     else
         a.wear=min(1,a.wear+travel/c.length*(a.hard and .19 or .405)*(1+(s.firing and .15 or 0)))
     end
-    local total=Race.laps*c.length
     local rank=1
     local finish=lap.lap>Race.laps and (a.elapsed-lap.time) or nil
     for i,bot in ipairs(a.bots) do
-        if not bot.finish then
-            local v=Race.limit(c,bot.progress)*bot.spec.pace*(a.pro and 1.04 or .84)
-            local old=bot.speed
-            bot.braking=old>v+.6
-            bot.speed=clamp(v,max(0,old-22*dt),old+8*dt)
-            local advance=(bot.speed+old)*.5*dt
-            bot.progress=bot.progress+advance
-            if bot.progress>=total then
-                bot.finish=a.elapsed-dt*(bot.progress-total)/max(advance,.001)
-            end
-        else
-            -- Clear the line after taking the flag.
-            bot.speed=max(0,bot.speed-dt*15)
-            bot.progress=bot.progress+dt*bot.speed
-        end
-        local target=bot.spec.lane+.7*math.sin(bot.progress/60+i)
         local ahead=bot.progress-a.progress
         local p=Race.offset(c,bot.progress,bot.lane)
         local side=(pos.X-p.x)*(-p.dz)+(pos.Z-p.z)*p.dx
-        if abs(ahead)<16 and abs(side)<2.6 then
-            target=clamp(bot.lane+(side>0 and -2.8 or 2.8),-5.6,5.6)
-        end
-        bot.lane=bot.lane+clamp(target-bot.lane,-dt*4,dt*4)
-        bot.p=Race.offset(c,bot.progress,bot.lane)
         if ahead>4 and ahead<30 and abs(side)<2.3 and s.speed>22 and
             math.cos(s.heading)*p.dx+math.sin(s.heading)*p.dz>.92 and not bot.finish then a.draft=true end
         if (finish and bot.finish and bot.finish<=finish) or

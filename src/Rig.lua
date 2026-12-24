@@ -1,4 +1,4 @@
--- Client-local, anchored arcade car. The nose only follows player steering.
+-- Client-local, anchored arcade car. Planar inertia is restricted to collisions.
 -- Raycast = surface material/height only. A continuous wall field resolves the full vehicle footprint.
 local Rig={}
 local U=1/.28
@@ -44,7 +44,7 @@ function Rig.new(d,road,wallField,frame,surfaceField)
         self.speed=0
         updateSurface(self,surface(f.Position))
     end
-    function rig:step(dt,gas,brake,turn,boost)
+    function rig:step(dt,gas,brake,turn,boost,traffic)
         if dt<=0 then return end
         dt=math.min(dt,.12)
         local count=math.ceil(dt/d.maxStep)
@@ -58,11 +58,13 @@ function Rig.new(d,road,wallField,frame,surfaceField)
             local burden=surfaceField and surfaceField:penalty(x,z,s.heading,wheels,name)
             local dx,dz=d.step(s,h,gas,brake,turn,boost,name,burden)
             dx,dz=d.wallMotion(s,dx,dz,h)
-            local hit,nx,nz
-            x,z,hit,nx,nz=wallField:resolve(x+dx,z+dz,s.heading)
+            local px,pz=x+dx,z+dz
+            if traffic then px,pz=traffic(s,px,pz,h,i*h) end
+            local hit,nx,nz,tx,tz,rx,rz
+            x,z,hit,nx,nz,tx,tz,rx,rz=wallField:resolve(px,pz,s.heading)
             if hit then
                 local last=s.impact
-                d.hitWall(s,nx,nz,h)
+                d.hitWall(s,nx,nz,h,rx,rz)
                 if s.impact and s.impact~=last then
                     s.impact.x0,s.impact.z0=x,z
                 end
@@ -82,13 +84,15 @@ function Rig.new(d,road,wallField,frame,surfaceField)
                 local out=(x-hitData.x0)*hitData.x+(z-hitData.z0)*hitData.z
                 hitData.push=math.max(hitData.push,out)
             end
-            -- The longest pulse travels 1.193 m. Only re-arm after genuine
-            -- separation, so holding the gas cannot make the car pogo.
-            if s.wallLatch and not s.contactX and not s.rebound and not s.release
-                and not wallField:touch(x,z,s.heading,d.wallClearance) then
-                s.wallLatch=nil
+            -- A resting nose must not keep re-bouncing on held throttle.
+            if s.wallLatch and not s.contactX and not s.crash then
+                local n=s.wallLatch
+                local facing=math.cos(s.heading)*n.x+math.sin(s.heading)*n.z
+                if facing>-.95 and not wallField:touch(x,z,s.heading,d.wallClearance) then
+                    s.wallLatch=nil
+                end
             end
-            if dx~=0 or dz~=0 or hit then
+            if dx~=0 or dz~=0 or hit or traffic then
                 pos=V(x*U,pos.Y,z*U)
                 name,ground=surface(pos)
                 if ground then pos=V(pos.X,ground+d.height*U,pos.Z) end
@@ -98,23 +102,10 @@ function Rig.new(d,road,wallField,frame,surfaceField)
         if surfaceField then self.s.offroad=surfaceField:penalty(x,z,self.s.heading,wheels,name) end
         self.velocity=self.s.speed
         self.speed=self.s.speed
-        local pulse=self.s.rebound or self.s.release
-        if pulse then
-            -- Report rebound speed on the HUD. A head-on recoil rolls the
-            -- wheels backwards without putting the forward gearbox in reverse.
-            local kick=self.s.rebound and pulse.peak*pulse.left/pulse.duration or 0
-            local dot=math.cos(self.s.heading)*pulse.x+math.sin(self.s.heading)*pulse.z
-            local v=self.s.speed
-            local along=math.sqrt(math.max(0,1-dot*dot))
-            local tangent=dot<0 and v*math.min(1,along/.18) or v*along
-            local normal=kick+math.max(0,dot)*v
-            if self.s.release and dot<0 then
-                local free=self.s.motionBlend or 0
-                tangent=tangent+(v*along-tangent)*free
-                normal=dot*v*free
-            end
-            self.velocity=tangent*along+normal*dot
-            self.speed=math.sqrt(tangent^2+normal^2)
+        if self.s.crash then
+            local vx,vz=d.velocity(self.s)
+            self.velocity=vx*math.cos(self.s.heading)+vz*math.sin(self.s.heading)
+            self.speed=math.sqrt(vx*vx+vz*vz)
         end
         local forward=V(math.cos(self.s.heading),0,math.sin(self.s.heading))
         root.CFrame=CFrame.lookAt(pos,pos+forward)

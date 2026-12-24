@@ -60,7 +60,7 @@ local function make(cls)
     function it:PivotTo(f) self.frame=f end
     function it:GetVelocityAtPosition() return self.AssemblyLinearVelocity end
     if cls=="TextLabel" or cls=="TextButton" then labels[#labels+1]=it end
-    if cls=="Part" then
+    if cls=="Part" or cls=="WedgePart" then
         it.AssemblyMass=800/21.952
         parts[#parts+1]=it
     end
@@ -106,6 +106,10 @@ frames()
 if arg[2]=="grid" then
     workspace.CurrentCamera.ViewportSize=V(1600,900,0)
     for i=1,90 do run.draw(1/60) end
+elseif arg[2]=="lineup" then
+    -- Photo staging only. Use the same six rigs and paint as the actual grid.
+    workspace.CurrentCamera.CFrame=CFrame.lookAt(V(97.7,9.5,-6.84)/.28,V(88.55,.085,-.4)/.28)
+    workspace.CurrentCamera.FieldOfView=47
 elseif arg[2]=="chase" then
     input.InputBegan.call({UserInputType="Keyboard",KeyCode={Name="F"}},false)
     input.InputBegan.call({UserInputType="Keyboard",KeyCode={Name="Up"}},false)
@@ -135,7 +139,31 @@ for _,p in ipairs(parts) do
         local f=p.Parent.frame and p.Parent.frame*p.CFrame or p.CFrame
         assert(math.abs(f.RightVector.Magnitude-1)<1e-5 and p.Size.X>0 and p.Size.Y>0 and p.Size.Z>0)
         assert(math.max(p.Size.X,p.Size.Y,p.Size.Z)<2048)
-        row(p.Name,p.Color,p.Shape or "Block",p.Size,f,p)
+        if arg[2]=="lineup" and p.Parent.frame then
+            local i=math.floor(f.Position.X*.28/8+.5)+1
+            local lane=({0,-3,2.8,-1.9,3.9,-3.6})[i]
+            local u=({0,1,-1,-1,0,1})[i]
+            local a=(i<=3 and 89.7 or 83.55)-u*.55
+            f=CFrame.new(V(a-(i-1)*8,0,u*3.55-lane+(i<=3 and -.6 or .6))/.28)*f
+        end
+        local name=p.Name
+        if arg[2]=="cars" then
+            if p.Parent.frame then
+                local m=p.Parent.Name
+                local i=math.floor(f.Position.X*.28/8+.5)
+                local driver=session.bots[6-i]
+                local number=driver and driver.spec.number or "01"
+                local team=driver and driver.spec.name or "PHILAMENT"
+                local lane=driver and driver.spec.lane or 0
+                if m=="Front" or m=="Rear" then
+                    m=m..(f.Position.Z*.28<lane and "_L" or "_R")
+                else m="Body" end
+                name=number.."-"..team.."/"..m.."/"..name
+                -- Every standalone model has the same local origin.
+                f=CFrame.new(V(-i*8,0,-lane)/.28)*f
+            else name=nil end
+        end
+        if name then row(name,p.Color,p.ClassName=="WedgePart" and "Wedge" or p.Shape or "Block",p.Size,f,p) end
         counts[p.Name]=(counts[p.Name] or 0)+1
     end
 end
@@ -206,7 +234,7 @@ workspace.noGround=false
 run.PreSimulation.call(1/60)
 assert(r.grounded and r.speed==0)
 key("Up",false)
-assert(counts.Asphalt==230 and counts.Tyre==144 and counts.Bodywork>30)
+assert(counts.Asphalt==230 and counts.Tyre==216 and counts.Bodywork>500 and counts.Spoke==28)
 print("PASS | scene + client mock",#parts,"parts",counts.Asphalt,"road segments",counts.Kerb,"kerbs")
 -- Exercise the race from lights to results using digital inputs alone on flat test ground.
 local track=dofile("src/Circuit.lua")
@@ -357,7 +385,9 @@ local function trial(face,angle,hz,initial)
         local v=r.s.speed
         r:step(1/hz,1,0,0,false)
         local pos=r.root.Position*.28
-        assert(math.abs((r.s.heading-startHeading+math.pi)%(2*math.pi)-math.pi)<1e-8,"wall auto-steered without input")
+        local rotation=math.abs((r.s.heading-startHeading+math.pi)%(2*math.pi)-math.pi)
+        assert(rotation<.64 and r.s.turn==0,"excessive deflection")
+        if not r.s.impact then assert(rotation<1e-6) end
         assert(wall:penetration(pos.X,pos.Z,r.s.heading)<.006,"footprint penetrates track wall")
         noVisibleOverlap(pos.X,pos.Z,r.s.heading)
         if r.s.wall>0 and not keep then keep=r.speed/v end
@@ -410,7 +440,7 @@ for _,side in ipairs({-1,1}) do
             local p=r.root.Position*.28
             noVisibleOverlap(p.X,p.Z,r.s.heading)
         end
-        assert(math.abs(r.s.heading-angle)<1e-8,"scrape auto-aligned")
+        assert(r.s.heading*side>0 and r.s.heading*side<math.abs(angle),"scrape side or excessive spin")
         assert(r.root.Position.X*.28>110 and r.s.speed<26,"scrape or runoff speed")
     end
 end
@@ -462,7 +492,7 @@ do
     for i=1,360 do
         r:step(1/60,1,0,0,false)
         local q=r.root.Position*.28
-        assert(math.abs((r.s.heading-angle+math.pi)%(2*math.pi)-math.pi)<1e-8)
+        assert(math.abs((r.s.heading-angle+math.pi)%(2*math.pi)-math.pi)<.45,"wall supplied sustained turning")
         noVisibleOverlap(q.X,q.Z,r.s.heading)
         if r.s.wall>0 then touched=true end
         if i==120 then assert(r.speed*3.6<100,"runoff stayed too fast") end
@@ -472,7 +502,7 @@ end
 local q,n=wall.queries,wall.near
 for i=1,120 do wall:resolve(100+i*.5,0,0) end
 assert(wall.queries-q==120 and wall.near==n,"broadphase did not skip open track")
-print("PASS | 10-90 degree impacts, no forced steering, blocked nose and manual recovery, real tyre surface checks, "..#wall.faces.." seams")
+print("PASS | 10-90 degree impacts, bounded post-contact yaw, blocked nose and manual recovery, real tyre surface checks, "..#wall.faces.." seams")
 
 -- Compare travel normal to the wall against the known straight inner face.
 -- Report clearance gained after contact, not initial distance to the wall.
@@ -488,16 +518,18 @@ local function straightImpact(side,degrees,kph,hz,gas)
     for i=1,hz*2 do
         r:step(1/hz,gas,0,0,false)
         local q=r.root.Position*.28
-        assert(math.abs(r.s.heading-angle)<1e-6,"bounce changed the heading")
+        local rot=(r.s.heading-angle+math.pi)%(2*math.pi)-math.pi
+        if degrees==90 then assert(math.abs(rot)<1e-6,"symmetry") end
+        if degrees==45 and i>hz*.2 then assert(rot*side<-.05 and math.abs(rot)<.25,"wrong deflection") end
         if r.s.wall>0 then touched=true end
-        if r.s.rebound and r.s.rebound~=active then
+        if r.s.impact and r.s.impact.bounce and r.s.impact~=active then
             impulses=impulses+1
-            active=r.s.rebound
+            active=r.s.impact
             firstX=q.X
         end
         if touched then
-            local clearance=limit-side*q.Z
-            assert(clearance>-.002,"wall penetration at rebound")
+            local clearance=r.s.impact.push
+            assert(wall:penetration(q.X,q.Z,r.s.heading)<.002,"wall penetration at rebound")
             separation=math.max(separation,clearance)
             if i<=hz*.25 then
                 noVisibleOverlap(q.X,q.Z,r.s.heading)
@@ -505,7 +537,7 @@ local function straightImpact(side,degrees,kph,hz,gas)
             end
         end
     end
-    assert(touched and not r.s.rebound and impulses<=1,"retrigger or missing contact")
+    assert(touched and impulses<=1,"retrigger or missing contact")
     if degrees==90 then
         assert(math.abs(r.root.Position.X*.28-100)<.001 and r.s.speed<.01,"head-on drift")
     end
@@ -518,17 +550,19 @@ for _,hz in ipairs({30,60,120,144}) do
         local previous=0
         for _,degs in ipairs({15,30,45,54,55,56,60,75,90}) do
             local normal,hits,forward=straightImpact(side,degs,150,hz,1)
-            assert(normal>previous and normal<=1.20 and hits==1,"recoil did not scale with angle")
+            assert(normal>0 and hits==1,"missing rebound")
+            local out=r.s.impact.outgoing
+            assert(out>previous and out<=150/3.6*.20+.01,"normal velocity did not scale with angle")
             if degs<55 then assert(forward>1,"oblique component lost") end
             if baseline[degs] then assert(math.abs(normal-baseline[degs])<.012,"frame or side bias") end
             baseline[degs]=normal
-            previous=normal
+            previous=out
             if hz==60 and side==1 then print(string.format("150 km/h approach | %d deg | %.3f m rebound",degs,normal)) end
         end
         local prev=-1
         for _,kph in ipairs({8,30,60,100,150,240,348}) do
             local distance,hits=straightImpact(side,90,kph,hz,0)
-            assert(distance+.001>=prev and distance<1.20)
+            assert(distance+.001>=prev and distance<10)
             assert((kph==8 and hits==0) or (kph>8 and hits==1))
             prev=distance
         end
@@ -537,7 +571,7 @@ end
 -- Take the impact, release the throttle and wait. The driver retains the
 -- option to steer from rest even after the short HUD warning has expired.
 straightImpact(1,90,150,60,0)
-assert(not r.s.rebound and r.s.speed==0)
+assert(not r.s.crash and r.s.speed==0)
 for i=1,65 do r:step(1/60,0,0,-1,false) end
 assert(r.s.heading<.05,"delayed escape steering unavailable")
 for i=1,120 do r:step(1/60,1,0,-1,false) end
@@ -554,13 +588,13 @@ for i,name in ipairs({"One","Two","Three"}) do
     for j=1,135 do
         run.PreSimulation.call(1/60)
         run.draw(1/60)
-        if r.s.rebound then hit=true end
+        if r.s.impact and r.s.impact.bounce then hit=true end
     end
     assert(hit,"practice shortcut missed the wall")
     key("Up",false)
 end
 key("X",true) key("Three",true) key("R",true) key("Up",true) frames()
-assert(r.speed<1 and not r.s.rebound and not r.s.wallLatch,"R did not disarm the shortcut")
+assert(r.speed<1 and not r.s.crash and not r.s.wallLatch,"R did not disarm the shortcut")
 key("X",true) key("Return",true) key("Two",true) frames()
 assert(not session.practice and #session.bots==5 and r.speed==0,"shortcut affected race")
 print("PASS | grid 1/2/3 staged approaches, reset cancellation and race isolation")
@@ -606,6 +640,7 @@ do
             local hit=r.s.impact
             assert(hit and hit.push>prior and seen==1)
             assert(math.abs(hit.angle-({15,45,90})[index])<.001)
+            assert(visibleText(string.format("NORMAL OUT   %.1f KM/H",hit.outgoing*3.6)))
             assert(visibleText(string.format("REBOUND      %.2f m",hit.push)),"HUD measurement missing")
             assert(visibleText(string.format("%.0f KM/H   ·   %.1f°",hit.entry*3.6,hit.angle)))
             assert(hit.entry<165/3.6 and hit.entry>105/3.6 and hit.age>.36)

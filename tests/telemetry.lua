@@ -39,11 +39,11 @@ for _,side in ipairs({-1,1}) do
     d.hitWall(state,0,-side)
     local budget=state.boost
     local force=state.impact
-    assert(force.angle>89.9 and state.rebound and force.entry==150/3.6)
+    assert(force.angle>89.9 and state.crash and force.entry==150/3.6)
     for j=1,120 do
         local dx,dz=d.step(state,1/120,1,0,0,true,"Asphalt")
         assert(state.boost==budget and not state.firing and state.speed<.01,"boost used on pinned nose")
-        if state.rebound then
+        if state.crash then
             local _,push=d.wallMotion(state,dx,dz,1/120)
             assert(push*side<0)
         end
@@ -55,7 +55,7 @@ for _,side in ipairs({-1,1}) do
         if j>39 then assert(fx.offset(state,1)==0) end
     end
     d.hitWall(state,0,-side)
-    assert(force==state.impact and not state.rebound,"double impulse")
+    assert(force==state.impact and not state.crash,"double impulse")
     local m=d.new()
     m.speed=150/3.6 m.heading=side*math.pi/4
     d.hitWall(m,0,-side)
@@ -63,6 +63,6 @@ for _,side in ipairs({-1,1}) do
     h.age=.07
     local _,lat=fx.offset(m,1)
     assert(lat*side>0 and math.abs(lat)<.22)
-    assert(h.exit/h.entry>.50 and h.exit/h.entry<.55)
+    assert(h.exit/h.entry>.56 and h.exit/h.entry<.60)
 end
 print("PASS | contact response in all views, lateral sign, settled camera, no boost loss with nose pinned")

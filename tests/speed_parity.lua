@@ -1,4 +1,4 @@
--- Compare against the actual v1.5.0 module extracted by build.py.
+-- Compare against the actual v1.6.0 module extracted by build.py.
 local old=dofile(assert(arg[1]))
 local new=dofile("src/Dynamics.lua")
 local samples=0
@@ -19,8 +19,11 @@ for _,hz in ipairs({30,60,120,144}) do
             local boost=t%6<2.6
             local road=t<10 and "Asphalt" or surfaces[1+math.floor(t)%#surfaces]
             for _=1,n do
-                old.step(a,dt,gas,brake,turn,boost,road)
-                new.step(b,dt,gas,brake,turn,boost,road)
+                local x,z=old.step(a,dt,gas,brake,turn,boost,road)
+                x,z=old.wallMotion(a,x,z,dt)
+                local bx,bz=new.step(b,dt,gas,brake,turn,boost,road)
+                bx,bz=new.wallMotion(b,bx,bz,dt)
+                assert(x==bx and z==bz and not b.crash)
                 for _,field in ipairs(fields) do
                     assert(a[field]==b[field],string.format("%s differs at %d Hz, t=%.4f",field,hz,t))
                 end
@@ -33,4 +36,4 @@ for _,hz in ipairs({30,60,120,144}) do
         end
     end
 end
-print("PASS | v1.5.0 non-contact speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")
+print("PASS | v1.6.0 non-contact speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")

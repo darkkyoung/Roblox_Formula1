@@ -6,7 +6,7 @@ local CF=CFrame.new
 local color=Color3.fromHex
 local black,white,red,sea="152732","F6F4E9","FF502C","227F99"
 local function part(parent,name,frame,sx,sy,sz,tint,solid,mat,kind)
-    local p=Instance.new("Part")
+    local p=Instance.new(kind=="Wedge" and "WedgePart" or "Part")
     p.Name=name
     p.Anchored=true
     p.CanCollide=solid==true
@@ -16,7 +16,7 @@ local function part(parent,name,frame,sx,sy,sz,tint,solid,mat,kind)
     p.Material=mat or Enum.Material.SmoothPlastic
     p.Color=color(tint)
     p.Size=V(sx,sy,sz)*U
-    if kind then p.Shape=kind end
+    if kind and kind~="Wedge" then p.Shape=kind end
     p.TopSurface=Enum.SurfaceType.Smooth
     p.BottomSurface=Enum.SurfaceType.Smooth
     p.CFrame=frame

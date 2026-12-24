@@ -52,7 +52,7 @@ function W.new(c)
     local offsets={2.86,1.03,2.86,-1.03,-2.18,1.03,-2.18,-1.03,0,1.03,0,-1.03}
     local function contact(bucket,x,z,angle,margin)
         local fx,fz=math.cos(angle),math.sin(angle)
-        local deepest,normalX,normalZ,alongX,alongZ=0
+        local deepest,normalX,normalZ,alongX,alongZ,armX,armZ=0
         for k=1,#offsets,2 do
             local a,b=offsets[k],offsets[k+1]
             local px,pz=x+fx*a-fz*b,z+fz*a+fx*b
@@ -71,10 +71,15 @@ function W.new(c)
                 if penetration>deepest then
                     deepest,normalX,normalZ=penetration,face.nx,face.nz
                     alongX,alongZ=face.tx,face.tz
+                    -- Compress a flat bumper symmetrically instead of choosing
+                    -- a random corner for a square-on strike.
+                    local front=math.min(1,math.abs(fx*face.nz-fz*face.nx)/.14)
+                    local side=math.min(1,math.abs(fx*face.nx+fz*face.nz)/.13)
+                    armX,armZ=fx*a*side-fz*b*front,fz*a*side+fx*b*front
                 end
             end
         end
-        return deepest,normalX,normalZ,alongX,alongZ
+        return deepest,normalX,normalZ,alongX,alongZ,armX,armZ
     end
     function field:resolve(x,z,angle)
         local bucket=candidates(self,x,z)
@@ -89,16 +94,16 @@ function W.new(c)
         end
         if not close then return x,z end
         self.near=self.near+1
-        local hit,nx,nz,tx,tz
+        local hit,nx,nz,tx,tz,rx,rz
         for _=1,5 do
             bucket=candidates(self,x,z)
             if not bucket then break end
-            local depth,a,b,u,v=contact(bucket,x,z,angle)
+            local depth,a,b,u,v,ax,az=contact(bucket,x,z,angle)
             if depth<=1e-8 then break end
-            if not hit then hit,nx,nz,tx,tz=true,a,b,u,v end
+            if not hit then hit,nx,nz,tx,tz,rx,rz=true,a,b,u,v,ax,az end
             x,z=x+a*depth,z+b*depth
         end
-        return x,z,hit,nx,nz,tx,tz
+        return x,z,hit,nx,nz,tx,tz,rx,rz
     end
     -- A stationary car at the resolved clearance is still touching. Keep
     -- steering recovery available without repeatedly applying impact braking.

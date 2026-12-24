@@ -1,33 +1,38 @@
-# PHILAMENT — Breakwater GP v1.6.0
+# PHILAMENT · Breakwater GP v1.6.1
 
-**[시승판 ZIP 다운로드](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.zip)** · [Studio 장소만 받기](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.rbxlx) · [조작법과 시험 결과](docs/12_BREAKWATER_V16.md)
+**[게임과 모델 다운로드](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v1.6.1/dist/Formula-BreakwaterGP-v1.6.1.zip)** · [Studio 장소만 받기](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v1.6.1/dist/Formula-BreakwaterGP-v1.6.1.rbxlx) · [차량 6대만 받기](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v1.6.1/dist/Breakwater-Cars-v1.6.1.zip) · [조작법과 시험 기록](docs/13_BREAKWATER_V161.md)
 
-![Breakwater 출발 그리드](docs/Breakwater-Grid-v16.jpg)
+![01 PHILAMENT 출발 그리드](docs/Grid-v161.jpg)
 
-## 빠른 시작
+## 바로 달리기
 
-ZIP을 풀고 Roblox Studio에서 `Formula-BreakwaterGP-v1.6.0.rbxlx`를 열어 **F5**를 누른다. 편집 모드에서는 출발 구역만 보인다.
+ZIP을 풀고 Roblox Studio에서 **Formula-BreakwaterGP-v1.6.1.rbxlx**를 열어 **F5**를 누른다. 게임에 차량이 들어 있으므로 따로 삽입할 필요가 없다.
 
-| 시승 | 입력 |
+| 모드 | 메뉴 입력 |
 |---|---|
-| 정면 충돌 | **3 → ↑**. 차가 짧게 밀려난다. 가속을 놓고 방향을 돌려 탈출한다. |
-| 비스듬한 충돌 | **2 → ↑** 45°, **1 → ↑** 15°. 테스트 중에도 숫자 키로 재시작한다. |
-| 자유 연습 | **F → ↑** 220 km/h 출발 또는 **P → ↑** 정지 출발 |
-| 6대 3랩 로컬 경기 | **Enter → ↑** 또는 가속 키를 누른 상태로 시작 |
+| 정면충돌 | **3 → ↑**로 출발한다. 뒤로 튕긴 속도와 거리를 확인하고 ← 또는 →로 탈출한다. |
+| 사선충돌 | **2 → ↑**로 45°, **1 → ↑**로 15°를 비교한다. |
+| 자유 연습 | **P → ↑**로 정지 출발, **F → ↑**로 220 km/h 출발 |
+| 6대 3랩 경기 | **B**로 Club 또는 Pro, **T**로 타이어를 선택한다. **Enter → ↑**로 시작한다. |
 
-왼쪽 위에서 벽과의 각도, 충돌 직전 속도, 밀려난 거리를 읽는다. 일반 주행에서는 랩과 구간 기록을 확인할 수 있다. 방향키 또는 WASD로 운전하고 Ctrl 또는 Space로 부스트를 사용한다. C는 네 시점 순환, G는 유도선, R은 복귀, X는 메뉴다.
+방향키나 WASD로 조작하고 Ctrl 또는 Space로 부스트를 쓴다. C는 시점 전환, G는 유도선, R은 복귀, X는 출발 메뉴다. 무효 랩을 완주해도 부스트가 충전된다.
 
-![플라잉 스타트 직후의 추격 시점](docs/Breakwater-Chase-v16.jpg)
+## v1.6.1에서 달라진 점
 
-*두 그림은 게임 코드에서 추출한 차량, 배경과 카메라 배치를 Blender로 렌더링했다. Studio 캡처와는 조명, 재질, 일부 표기와 HUD가 다르다.*
+- **벽과 차량 접촉**에 반발, 마찰, 접촉 위치에 따른 회전을 적용했다. 150 km/h 정면충돌의 초기 후퇴 속도는 30 km/h다. 충돌이 없는 80,640단계에서 v1.6.0과 이동량, 속도, 조향, 변속과 부스트가 일치했다.
+- **AI 5대**가 커브 진입 전 제동과 추월 시점을 판단한다. 동일한 60 Hz 기준 주행에서 3랩 선두 기록이 Club 177.20초에서 160.05초로, Pro 147.58초에서 139.86초로 단축됐다.
+- **6대의 차량**을 새로 조립했다. 전체 ZIP의 Cars 폴더에 차체와 바퀴가 분리된 편집용 Roblox 모델도 포함했다.
 
-v1.5.0과 같은 비충돌 입력을 80,640단계 비교했다. 조향, 속도 변화, 기어, 부스트가 동일했다. 벽에 닿은 직후에만 반발과 재가속 전환을 적용한다. 연습, AI 5대와 달리는 로컬 레이스, 피트와 무효 랩 부스트 충전을 지원한다. 실제 Studio 주행과 기기별 성능은 검증 전이다.
+![01 PHILAMENT와 08 MIRA, 23 SOL, 44 NIKO, 72 JIN, 95 RIO](docs/Lineup-v161.jpg)
+
+*두 이미지는 게임이 생성한 부품을 Blender에서 렌더링했다. 두 번째 이미지는 모델 비교를 위해 여섯 대를 모아 놓은 장면이다. 시험 기록은 Lua 모의 실행 결과이며 실제 Studio 플레이 및 기기별 성능은 미검증 상태다.*
 
 ## 버전별 다운로드
 
 | 버전 | 즉시 다운로드 | 용도 |
 |---|---|---|
-| **v1.6.0** | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.rbxlx) | 충돌 계측 · 해안 서킷 · 플라잉 스타트 · 구간 기록 |
+| **v1.6.1** | [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v1.6.1/dist/Formula-BreakwaterGP-v1.6.1.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v1.6.1/dist/Formula-BreakwaterGP-v1.6.1.rbxlx) · [모델 6대](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v1.6.1/dist/Breakwater-Cars-v1.6.1.zip) | 충돌 물리 · 추월 AI · 신규 차량 |
+| v1.6.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-breakwater-v1.6.0/dist/Formula-BreakwaterGP-v1.6.0.rbxlx) | 충돌 계측 · 해안 서킷 · 플라잉 스타트 · 구간 기록 |
 | v1.5.1 시승판 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-rebound-v1.5.1/dist/Formula-BreakwaterGP-v1.5.1-preview.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/preview-rebound-v1.5.1/dist/Formula-BreakwaterGP-v1.5.1-preview.rbxlx) | 반발 거리와 수동 탈출 비교 |
 | v1.5.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.rbxlx) | 벽 자동 조향 제거 · 오프로드 감속 |
 | v1.4.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.rbxlx) | 벽 충돌 · 랩 부스터 · 두 시점 · 최적화 |
@@ -52,6 +57,8 @@ v1.5.0과 같은 비충돌 입력을 80,640단계 비교했다. 조향, 속도 �
 3. 차별화를 서두르지 않되, 코드·데이터·트랙·아트·UI는 독자적인 구현을 사용한다.
 
 ## 문서
+
+- [v1.6.1 충돌, 레이스, 차량과 시험 기록](docs/13_BREAKWATER_V161.md)
 - [v1.6.0 시승 방법과 모의 시험 수치](docs/12_BREAKWATER_V16.md)
 - [v1.5.1 반발 시승판](docs/11_REBOUND_PREVIEW.md)
 - [v1.5.0 벽 및 오프로드 감속](docs/10_DRIVING_V15.md)

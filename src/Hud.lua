@@ -74,7 +74,7 @@ function Hud.new(c,player,touch,button)
     local heavy=Enum.Font.GothamBlack
     local menu=panel(26,0,374,430,0,.5,.055)
     box(menu,0,0,374,5,orange,0,2)
-    label(menu,22,21,334,18,"PHILAMENT    /    FORMULA SERIES",13,mint)
+    label(menu,22,21,334,18,"PHILAMENT   /   FORMULA SERIES   ·   v1.6.1",13,mint)
     label(menu,20,43,334,47,"BREAKWATER",39,white,heavy)
     label(menu,22,91,332,25,"2.369 KM     /     3 LAPS     /     6 CARS",14,dim)
     local tyre=action(menu,21,130,161,41,"","tyre")
@@ -117,12 +117,13 @@ function Hud.new(c,player,touch,button)
     local lap=label(title,18,9,109,31,"LAP  01",21,white,heavy)
     local raceTitle=label(title,128,11,98,26,"PRACTICE",13,mint,nil,right)
     local cp=label(title,18,40,209,24,"",15,dim,mono)
-    local test=panel(18,16,268,129,0,0,.08)
-    box(test,0,0,5,129,orange)
+    local test=panel(18,16,268,150,0,0,.08)
+    box(test,0,0,5,150,orange)
     local testName=label(test,17,9,237,22,"",14,mint)
     local entry=label(test,17,34,237,29,"",22,white,heavy)
     local gap=label(test,17,69,237,20,"",16,white,mono)
-    label(test,17,97,237,18,touch and "GRID   /   SELECT ANGLE" or "1  2  3   RETEST      X   GRID",13,dim,mono)
+    local normal=label(test,17,91,237,20,"",15,mint,mono)
+    label(test,17,119,237,18,touch and "GRID   /   SELECT ANGLE" or "1  2  3   RETEST      X   GRID",13,dim,mono)
     local gauge=racePanel(touch and 0 or -18,-16,298,128,touch and .5 or 1,1,.11)
     local segments={}
     for i=1,24 do segments[i]=box(gauge,13+(i-1)*11.45,12,9,6,"425667",0,1) end
@@ -249,6 +250,7 @@ function Hud.new(c,player,touch,button)
             local h=rig.s.impact
             testName.Text=string.format("WALL TEST     /     %d°",options.test)
             entry.Text=h and string.format("%.0f KM/H   ·   %.1f°",h.entry*3.6,h.angle) or "165 KM/H"
+            normal.Text=h and string.format("NORMAL OUT   %.1f KM/H",h.outgoing*3.6) or "NORMAL OUT   --"
             gap.Text=h and string.format("REBOUND      %.2f m",h.push) or "ROLLING START"
         end
         position.Text=string.format("P%d/6",a.rank)

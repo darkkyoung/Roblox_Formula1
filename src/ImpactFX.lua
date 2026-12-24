@@ -35,9 +35,7 @@ function Effects.new(scene)
             return
         end
         if active~=h then
-            local side=h.lateral<0 and -1 or 1
-            origin=V(h.x0*U,cf.Position.Y-.13*U,h.z0*U)+cf.LookVector*2.70*U
-            if math.abs(h.lateral)>.08 then origin=origin+cf.RightVector*(.96*side*U) end
+            origin=V((h.x0+h.armX)*U,cf.Position.Y-.13*U,(h.z0+h.armZ)*U)
             active=h
         end
         visible=true
