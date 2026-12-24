@@ -1,4 +1,4 @@
--- Compare against the actual v1.6.0 module extracted by build.py.
+-- Compare against the actual v1.6.1 module extracted by build.py.
 local old=dofile(assert(arg[1]))
 local new=dofile("src/Dynamics.lua")
 local samples=0
@@ -36,4 +36,4 @@ for _,hz in ipairs({30,60,120,144}) do
         end
     end
 end
-print("PASS | v1.6.0 non-contact speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")
+print("PASS | v1.6.1 non-contact speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")

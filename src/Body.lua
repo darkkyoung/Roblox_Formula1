@@ -21,11 +21,15 @@ function Body.build(scene,d,spec)
         m.Parent=workspace
         return m
     end
+    local painted={}
     local shell=model(team.number.." "..team.name)
     local function part(f,w,h,l,c,shape,mat,name,parent)
         local p=scene.part(parent or shell,name or "Bodywork",f,w,h,l,c,false,mat,shape)
         p.CastShadow=w*l>.09 or h>.19
-        if c==paint or c==trim then p.Reflectance=.065 end
+        if c==paint or c==trim then
+            p.Reflectance=.065
+            if not spec then painted[p]=c==paint and 2 or 3 end
+        end
         return p
     end
     local function center(x,y,z) return pose(x,y-d.height,z) end
@@ -209,6 +213,13 @@ function Body.build(scene,d,spec)
     local previous,prevLamp,lastFrame,lastDelta,lastSpeed
     local pitch,roll=0,0
     local lampColors={Color3.fromHex("FF1608"),Color3.fromHex("45FFF0"),Color3.fromHex("681C1B")}
+    local applied
+    local function livery(palette)
+        if applied==palette then return end
+        applied=palette
+        local colors={[2]=Color3.fromHex(palette[2]),[3]=Color3.fromHex(palette[3])}
+        for p,i in pairs(painted) do p.Color=colors[i] end
+    end
     return function(f,s,contacts,v,dt)
         local lampState=s.brake>0 and 1 or s.firing and 2 or 3
         if prevLamp~=lampState then
@@ -236,6 +247,6 @@ function Body.build(scene,d,spec)
             local a=contacts[i]
             wheels[i]:PivotTo(f*pose(a.x,a.y-a.length+d.radius,a.z)*A(0,i<=2 and -s.delta or 0,0)*A(spin,0,0))
         end
-    end
+    end,livery
 end
 return Body

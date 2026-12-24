@@ -1,5 +1,6 @@
 -- Breakwater. Coordinates in metres, +X opens the lap, +Z turns right.
-local C={width=16,points={},gates={},signs={},length=0}
+local function make(id)
+local C={id=id,width=16,points={},gates={},signs={},length=0}
 local x,z,h=0,0,0
 local function append()
     local t=C.points
@@ -31,6 +32,39 @@ local function bend(r,a,advice)
     end
 end
 append()
+if id==2 then
+    C.title,C.kerb,C.apron,C.asphalt="TIDEWAY","FFAB24","246681","434955"
+    straight(600)
+    bend(90,90,128)
+    straight(70)
+    bend(100,90,136)
+    straight(220)
+    bend(69,50,110)
+    bend(69,-50)
+    straight(x+156)
+    bend(84,90,120)
+    straight(z-84)
+    bend(84,90)
+    straight(-x)
+elseif id==3 then
+    C.title,C.kerb,C.apron,C.asphalt="IRON HEIGHTS","02B8B6","624170","393F4C"
+    straight(630)
+    bend(70,90,110)
+    straight(150)
+    bend(70,90,110)
+    straight(145)
+    bend(62,75,98)
+    bend(62,-75)
+    straight(65)
+    bend(58,-70,96)
+    bend(58,70)
+    straight(x+132)
+    bend(81,90,116)
+    straight(z-81)
+    bend(81,90)
+    straight(-x)
+else
+C.title="BREAKWATER"
 straight(670)
 bend(80,90,112)
 straight(85)
@@ -50,6 +84,7 @@ bend(90,90,118)
 straight(z-90)
 bend(90,90)
 straight(-x)
+end
 assert(math.abs(z)<.001 and math.abs(x)<.001)
 function C.sample(s)
     s=s%C.length
@@ -80,7 +115,8 @@ function C.advance(state,dt,x0,z0,x1,z1,onRoad)
     local t=-before/(after-before)
     local across=(z0+(z1-z0)*t-p.z)*p.dx-(x0+(x1-x0)*t-p.x)*p.dz
     if math.abs(across)>14 then return false end
-    if math.abs(across)>C.width/2+1.35 or not onRoad then state.valid=false end
+    local pit=p.x>=-128 and p.x<=70 and math.abs(p.z)<.01 and across>=8 and across<=13.6
+    if (math.abs(across)>C.width/2+1.35 and not pit) or not onRoad then state.valid=false end
     local remaining=dt*(1-t)
     local crossedAt=state.time-remaining
     if state.index<#C.gates then
@@ -98,4 +134,7 @@ function C.advance(state,dt,x0,z0,x1,z1,onRoad)
     state.time=remaining
     return valid,crossedAt
 end
+C.route=make
 return C
+end
+return make(1)

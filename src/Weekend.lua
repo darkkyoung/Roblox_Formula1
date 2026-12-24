@@ -1,0 +1,165 @@
+-- Race rules, tyre conditions and pit service. All distances are metres.
+local W={}
+local min,max,abs=math.min,math.max,math.abs
+local function clamp(x,a,b) return min(b,max(a,x)) end
+W.events={
+    {name="GRAND PRIX",laps=3,cars=6,brief="Three laps  /  tyre and fuel strategy"},
+    {name="TIME ATTACK",laps=1,cars=1,brief="One flying lap  /  finish inside the target"},
+    {name="HEAD TO HEAD",laps=2,cars=2,brief="Beat the lead driver in a two-lap duel"},
+    {name="KNOCKOUT",laps=3,cars=6,brief="Last two out after laps 1 and 2"},
+    {name="GATE RUSH",laps=1,cars=1,brief="Beat the clock  /  +0.82 s per gate"},
+    {name="COAST CUP",laps=3,cars=6,brief="Three circuits  /  score 36 points to win"},
+    {name="LIVE SPRINT",laps=1,cars=6,brief="Online  /  non-contact  /  simultaneous start"}
+}
+W.weather={"CLEAR","SHOWERS","RAIN"}
+W.tyres={"HARD","SOFT","WET"}
+W.loads={"FULL","LIGHT","SPLASH"}
+W.routes={"BREAKWATER","TIDEWAY","IRON HEIGHTS"}
+function W.setup(a,c,opt,profile)
+    local mode=a.practice and 0 or opt.mode
+    local rule=W.events[mode] or W.events[1]
+    a.mode,a.laps,a.field=mode,rule.laps,rule.cars
+    a.title=a.practice and "PRACTICE" or rule.name
+    a.forecast=mode==0 and 1 or opt.weather
+    if mode==6 then a.forecast=c.id end
+    if mode==7 then a.forecast=1 end
+    a.tyre=opt.tyre
+    a.fuelLimit=rule.laps+0.28
+    a.fuel=({a.fuelLimit,min(a.fuelLimit,1.88),1.12})[opt.load]
+    a.damage,a.wet,a.clock,a.cut=0,a.forecast==3 and 1 or 0,13.5,1
+    a.service={tyre=a.forecast==2 and 3 or opt.tyre,fill=true,repair=true}
+    a.target=({59.5,51,57.5})[c.id]*(a.pro and .94 or 1.07)
+    a.profile=profile
+    if a.practice then return end
+    a.rules=true
+    if mode==7 then a.tyre,a.fuel,a.hard=1,a.fuelLimit,true end
+    for i=#a.bots,mode==7 and 1 or rule.cars,-1 do a.bots[i]=nil end
+    if rule.cars==2 then
+        local lead=a.bots[1]
+        lead.progress,lead.lane=8,-3
+        lead.p=c.sample(8) lead.p.z=-3
+    end
+    a.rank=mode==7 and 1 or rule.cars
+    for i,b in ipairs(a.bots) do
+        b.compound=a.wet>.5 and 3 or i%2+1
+        b.stall=48+8.5*(i-1)
+        b.wear=0
+        b.fuel=a.fuelLimit
+    end
+end
+function W.tune(a,s)
+    if not a.rules or a.mode==7 then return end
+    local l=a.profile.level
+    local mismatch=a.tyre==3 and (1-a.wet)*.10 or (a.tyre==3 and 0 or a.wet*.29)
+    local tired=clamp((a.wear-.69)/.31,0,1)
+    local compound=a.tyre==1 and .975 or a.tyre==2 and 1.10 or .998
+    s.power=compound*(1-.32*tired)*(a.draft and 1.2 or 1)*(1+.022*l[1]+.016*(a.fuelLimit-a.fuel))
+        *(1-.34*a.damage)*(1-.6*mismatch)
+    s.handling=(a.tyre==2 and 1.055 or 1)*(1+.012*l[3])*(1-.16*tired)*(1-.24*a.damage)*(1-mismatch)
+    s.topFactor=(1-.15*tired)*(1+.009*l[2])*(1-.22*a.damage)*(1-.53*mismatch)
+    s.brakeScale=1+l[4]*.028
+    if a.fuel<=0 then s.topFactor,s.power=.22,.29 end
+end
+function W.conditions(a,c,s,dt,travel)
+    if not a.rules or a.mode==7 then return end
+    local pct=a.progress/c.length
+    local rain=a.forecast==3 or (a.forecast==2 and pct/a.laps>.29 and pct/a.laps<.78)
+    a.wet=clamp(a.wet+(rain and .125 or -.083)*dt,0,1)
+    if a.pitRun or (a.recovery or 0)>0 then return end
+    local ratio=travel/c.length
+    a.fuel=max(0,a.fuel-ratio*(.94+(s.firing and .38 or 0))*(a.profile.perk==2 and .86 or 1))
+    local wear=({.19,.405,.28+.25*(1-a.wet)})[a.tyre]
+    a.wear=min(1,a.wear+ratio*wear*(1-.037*a.profile.level[5])*(1+(s.firing and .13 or 0)))
+    if s.impact and a.hit~=s.impact then
+        a.hit=s.impact
+        a.damage=min(1,a.damage+s.impact.strength*(a.profile.perk==3 and .115 or .195))
+    end
+end
+function W.enter(a,lap,p,s)
+    if not a.rules or a.mode==7 or a.pitRun or a.servicedLap==lap.lap or lap.lap>=a.laps then return false end
+    if lap.index<lap.gateCount-3 or p.X< -115 or p.X> -67 or p.Z<7.55 or p.Z>13.45 or math.cos(s.heading)<.79 then return false end
+    if s.speed>100/3.6 then a.penalty="PIT ENTRY  /  BRAKE BELOW 100" return false end
+    local plan=a.service
+    local duration=2.45-.12*a.profile.level[6]+(plan.fill and (a.fuelLimit-a.fuel)*.42 or 0)
+        +(plan.repair and 2.25*a.damage or 0)
+    if a.profile.perk==1 then duration=duration*.86 end
+    a.pitRun={x=p.X,z=p.Z,speed=s.speed,entry=(-39-p.X)/18,box=duration,
+        exit=2.05,t=0,phase="IN",tyre=plan.tyre,fill=plan.fill,repair=plan.repair}
+    a.servicedLap=lap.lap
+    a.stops=a.stops+1
+    a.ghost=true
+    a.penalty=nil
+    return true
+end
+function W.pitAction(a)
+    local p=a.pitRun
+    if not p or p.phase~="BOX" or p.tried then return end
+    p.tried=true
+    p.good=p.fraction>=.35 and p.fraction<=.68
+    if p.good then p.box=p.box-.4 end
+end
+local function smooth(x) return x*x*(3-2*x) end
+function W.service(a,dt)
+    local p=a.pitRun
+    p.t=p.t+dt
+    local t=p.t
+    local x,z,v,heading=-39,11.1,0,0
+    local finished=false
+    if t<p.entry then
+        local u=t/p.entry
+        local r=min(1,u/.7)
+        x=p.x+(-39-p.x)*(u+u*u-u*u*u)
+        z=p.z+(11.1-p.z)*smooth(r)
+        v=18*(1+2*u-3*u*u)
+        heading=math.atan2((11.1-p.z)*6*r*(1-r)/(.7*p.entry),v)
+    elseif t<p.entry+p.box then
+        p.phase="BOX"
+        p.fraction=(t-p.entry)/p.box
+        a.pit=p.entry+p.box-t
+    else
+        if p.phase~="OUT" then
+            a.tyre,a.hard,a.wear=p.tyre,p.tyre==1,0
+            if p.fill then a.fuel=a.fuelLimit end
+            if p.repair then a.damage=0 end
+            p.phase="OUT"
+            a.pit=0
+        end
+        local u=min(1,(t-p.entry-p.box)/p.exit)
+        x=-39+35*u*u
+        z=11.1-5.4*smooth(u*u)
+        v=70*u/p.exit
+        heading=math.atan2(-5.4*12*u^3*(1-u*u)/p.exit,v)
+        if u==1 then a.pitRun=nil finished=true end
+    end
+    return {x=x,z=z,dx=math.cos(heading),dz=math.sin(heading)},v,finished
+end
+function W.result(a,c,lap,crossed,dt)
+    if not a.rules then return end
+    if a.mode==5 then
+        a.clock=a.clock-dt+(crossed and .82 or 0)
+        if a.clock<=0 then a.failed="OUT OF TIME" a.finished=a.elapsed end
+    elseif a.mode==2 and a.finished then
+        if not a.records[1].valid then a.failed="TRACK LIMITS"
+        elseif a.finished>a.target then a.failed="TARGET MISSED" end
+    elseif a.mode==4 and a.cut<=2 then
+        local order={{b=false,d=a.progress}}
+        local front=a.progress
+        for _,b in ipairs(a.bots) do
+            if not b.out then
+                order[#order+1]={b=b,d=b.progress}
+                front=max(front,b.progress)
+            end
+        end
+        if front>=a.cut*c.length then
+            table.sort(order,function(x,y) return x.d>y.d end)
+            for i=#order,#order-1,-1 do
+                local b=order[i].b
+                if b then b.out=true b.finish=a.elapsed-4 b.speed=0
+                else a.failed="KNOCKED OUT" a.rank=i a.finished=a.elapsed end
+            end
+            a.cut=a.cut+1
+            if not a.failed then a.field=a.field-2 end
+        end
+    end
+end
+return W

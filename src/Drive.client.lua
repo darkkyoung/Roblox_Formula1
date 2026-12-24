@@ -8,6 +8,10 @@ local d,c,scene=get("Dynamics"),get("Circuit"),get("Scenery")
 local Rig,Body,Hud,Race=get("Rig"),get("Body"),get("Hud"),get("Race")
 local Effects,Splits=get("ImpactFX"),get("Splits")
 local Traffic=get("Traffic")
+local W,Career=get("Weekend"),get("Career")
+local link,changeRoute
+local remote=game:GetService("ReplicatedStorage"):FindFirstChild("Tour")
+if not remote and players.PlayerAdded then remote=game:GetService("ReplicatedStorage"):WaitForChild("Tour",12) end
 local U=1/.28
 local V=Vector3.new
 local function spawnFrame(p) return scene.frame(p)*CFrame.new(0,d.height*U,0) end
@@ -34,14 +38,17 @@ grade.TintColor=Color3.fromRGB(255,251,244)
 grade.Parent=lighting
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
-local road,_,surfaces,signals=scene.build(c,get("Marina"))
+local road,_,surfaces,signals,venue=scene.build(c,get("Marina"))
+local crew=get("PitLane").new(scene,c,venue)
 local surfaceField=get("SurfaceField").new(surfaces)
 local wallField=get("WallField").new(c)
 local Line=get("RacingLine")
 local line=Line.new(c,get("LinePoints"),d)
-local guide=get("TrackFX").new(scene,c,line)
-local motor=get("Motor").new()
-local draw=Body.build(scene,d)
+local guide,markings=get("TrackFX").new(scene,c,line)
+local samples=get("Samples")
+for k,v in pairs(get("SamplesB")) do samples[k]=v end
+local motor=get("Motor").new(get("AudioIds"),samples)
+local draw,livery=Body.build(scene,d)
 local effects=Effects.new(scene)
 local rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]),surfaceField)
 rig.capacity=d.boostSeconds
@@ -49,13 +56,15 @@ local opponents={}
 for i,spec in ipairs(Race.drivers) do
     opponents[i]={draw=Body.build(scene,d,spec),s=d.new()}
 end
-local options={hard=true,pro=false,line=true,camera=1,high=false,mute=false}
+local options={hard=true,pro=false,line=true,camera=1,high=false,mute=false,mode=1,
+    route=1,tyre=1,load=1,weather=1,page="race",reduce=false}
 local views={"CHASE","HIGH CHASE","COCKPIT","NOSE"}
 local held,hud={},nil
 local a,lap,previous
 local phase,count,elapsed="grid",0,0
 local message,expiry="",0
 local best=nil
+local bests={}
 local function toast(msg,seconds)
     message=msg
     expiry=elapsed+(seconds or 1.65)
@@ -65,6 +74,7 @@ local trialAngle=nil
 local function start(mode)
     trialAngle=nil
     options.test=nil
+    options.paused=false
     options.rolling=nil
     missed,wrong=false,false
     held={}
@@ -76,7 +86,20 @@ local function start(mode)
     if mode=="practice" then lap.best=best end
     rig:reset(spawnFrame(c.points[1]),true)
     previous=rig.root.Position/U
+    if mode=="grid" or mode=="practice" then link:clear() end
+    if mode=="grid" then options.page="race" end
     a=Race.new(c,mode=="practice",options.hard,options.pro,line)
+    W.setup(a,c,options,link.data)
+    a.length,a.gates=c.length,#c.gates
+    if mode=="lights" then
+        link.note=nil
+        if a.mode==7 then
+            a.field=#link.peers+1
+            count=math.max(0,link.start-workspace:GetServerTimeNow())
+        else
+            link:send("begin",c.id,a.mode)
+        end
+    end
     for i,car in ipairs(opponents) do
         car.s=d.new()
         car.drawTime=0
@@ -84,9 +107,28 @@ local function start(mode)
         car.draw(frame,car.s,rig.wheels,0,0)
     end
 end
+link=get("Link").new(remote,players.LocalPlayer,Career,{
+    launch=function() start("lights") end,
+    place=function(rank) if a.mode==7 then a.rank=rank end end,
+    timeout=function() if a.mode==7 and not link.result then
+        a.failed="TIME LIMIT" a.finished=a.elapsed phase="finish" held={}
+    end end
+})
+options.link=link
 start("grid")
+local function requestStart()
+    if options.mode==7 then
+        if not remote then link.note="A connected server is required" return end
+        if c.id~=1 then changeRoute(1) end
+        if link.waiting then link:clear() return end
+        link.waiting=true
+        link:send("begin",1,7)
+    else
+        start("lights")
+    end
+end
 local function recover()
-    if phase~="race" and phase~="practice" then return end
+    if (phase~="race" and phase~="practice") or a.pitRun or a.mode==7 then return end
     trialAngle=nil
     options.test=nil
     options.rolling=nil
@@ -122,11 +164,57 @@ local function stageContact(angle)
     lap.valid=false
 end
 local function press(action,source)
+    if action=="new" then start("grid") return end
+    if action=="pause" and (phase=="race" or phase=="practice") and a.mode~=7 then
+        options.paused=not options.paused
+        held={}
+        if not a.practice then link:send(options.paused and "pause" or "resume") end
+        return
+    end
+    if options.paused then
+        if action=="mute" then options.mute=not options.mute end
+        if action=="line" then options.line=not options.line end
+        return
+    end
+    if phase=="grid" and link.waiting then
+        if action=="race" then link:clear() end
+        return
+    end
+    if phase=="grid" then
+        if action=="garage" then options.page=options.page=="race" and "garage" or "race" link.note=nil return end
+        if action=="drills" then options.drills=not options.drills return end
+        if action=="reduce" then options.reduce=not options.reduce return end
+        if options.page=="garage" then
+            if type(action)=="string" and action:sub(1,4)=="part" then link:buy("part",tonumber(action:sub(5))) end
+            if action=="paint" then
+                link:buy("paint",(link.data.paint or 1)%(Career.grade(link.data)+1)+1)
+            end
+            if action=="perk" then link:buy("perk",link.data.perk%math.min(3,Career.grade(link.data))+1) end
+            return
+        end
+        if action=="event" then
+            options.mode=options.mode%#W.events+1
+            if options.mode==7 and c.id~=1 then changeRoute(1) end
+            return
+        elseif action=="track" then
+            if options.mode~=7 then changeRoute(c.id%3+1) end
+            return
+        elseif options.mode==7 and (action=="tyre" or action=="weather" or action=="level" or action=="fuel") then return
+        elseif action=="weather" then
+            if options.mode~=6 then options.weather=options.weather%3+1 end
+            return
+        elseif action=="fuel" then options.load=options.load%3+1 return end
+    end
+    if phase=="race" and a.rules and a.mode~=7 and lap.lap<a.laps and not a.pitRun then
+        if action=="tyre" then a.service.tyre=a.service.tyre%3+1 return
+        elseif action=="fuel" then a.service.fill=not a.service.fill return
+        elseif action=="repair" then a.service.repair=not a.service.repair return end
+    end
+    if action=="gun" or (a.pitRun and action=="boost") then W.pitAction(a) return end
     if (phase=="grid" or options.test) and type(action)=="number" then stageContact(action)
     elseif action=="flying" and (phase=="grid" or phase=="finish") then
         start("practice")
         options.rolling=true
-    elseif action=="new" then start("grid")
     elseif action=="reset" then recover()
     elseif action=="debug" then hud:toggle()
     elseif action=="camera" then
@@ -135,19 +223,44 @@ local function press(action,source)
         if phase=="practice" or phase=="race" then toast(views[options.camera],.8) end
     elseif action=="line" then options.line=not options.line
     elseif action=="mute" then options.mute=not options.mute
-    elseif action=="tyre" and phase=="grid" then options.hard=not options.hard
+    elseif action=="tyre" and phase=="grid" then options.tyre=options.tyre%3+1 options.hard=options.tyre==1
     elseif action=="level" and phase=="grid" then options.pro=not options.pro
     elseif action=="practice" and (phase=="grid" or phase=="finish") then start("practice")
-    elseif action=="race" and (phase=="grid" or phase=="finish") then start("lights")
+    elseif action=="race" and (phase=="grid" or phase=="finish") then if options.mode==7 then start("grid") end requestStart()
     elseif action=="gas" or action=="brake" or action=="boost" or action=="left" or action=="right" then
-        if phase=="grid" and action=="gas" then start("lights") end
+        if phase=="grid" and action=="gas" then requestStart() end
         held[source]=action
     end
 end
 local mobile=input.TouchEnabled and not input.KeyboardEnabled
-hud=Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end)
+local screen=get("WeatherFX").new(players.LocalPlayer,lighting,grade,mobile)
+local function makeHud()
+    return Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end,W,Career)
+end
+hud=makeHud()
+changeRoute=function(id)
+    if phase~="grid" then return end
+    venue:Destroy()
+    if markings then markings:Destroy() end
+    rig.root:Destroy()
+    hud:destroy()
+    c=c.route(id)
+    options.route=id
+    best=bests[id]
+    road,_,surfaces,signals,venue=scene.build(c,get("Marina"))
+    crew=get("PitLane").new(scene,c,venue)
+    surfaceField=get("SurfaceField").new(surfaces)
+    wallField=get("WallField").new(c)
+    line=Line.new(c,get(id==1 and "LinePoints" or "LinePoints"..id),d)
+    guide,markings=get("TrackFX").new(scene,c,line)
+    rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]),surfaceField)
+    rig.capacity=d.boostSeconds
+    hud=makeHud()
+    start("grid")
+end
 local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
-    Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
+    O="pause",Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
+    E="event",Q="track",K="garage",Y="fuel",N="weather",U="repair",V="reduce",J="perk",L="paint",
     F="flying",One=15,Two=45,Three=90,G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
 input.InputBegan:Connect(function(t,processed)
     if t.UserInputType~=Enum.UserInputType.Keyboard then return end
@@ -168,13 +281,15 @@ local function advanceTraffic(s,x,z,h,offset)
     return Traffic.resolve(a,c,d,s,x,z)
 end
 local function simulate(dt)
+    if options.paused then return end
     elapsed=elapsed+dt
     if phase=="grid" or phase=="finish" then return end
     if phase=="lights" then
-        count=count-dt
+        if a.mode==7 then count=link.start-workspace:GetServerTimeNow() else count=count-dt end
         if count>0 then return end
-        dt=-count
+        dt=math.min(.12,-count)
         phase="race"
+        if a.mode==2 then rig.s.speed=220/3.6 end
         lap.running=true
         toast("GO",.78)
     end
@@ -192,7 +307,21 @@ local function simulate(dt)
     end
     if not lap.running then return end
     Race.tune(a,rig.s)
-    if a.pit>0 or (a.recovery or 0)>0 then
+    W.tune(a,rig.s)
+    if a.pitRun then
+        local point,speed,done=W.service(a,dt)
+        local pose=spawnFrame(point)
+        rig.root.CFrame=pose
+        rig.speed=speed rig.velocity=speed rig.s.speed=speed rig.s.firing=false
+        rig.s.heading=math.atan2(point.dz,point.dx)
+        rig.s.brake=a.pit>0 and 1 or 0
+        rig.road=true rig.grounded=true
+        if done then
+            rig:reset(pose,false)
+            rig.s.speed=speed rig.velocity=speed rig.speed=speed
+            toast("PIT EXIT   /   GO",.9)
+        end
+    elseif a.pit>0 or (a.recovery or 0)>0 then
         a.recovery=math.max(0,(a.recovery or 0)-dt)
         a.ghost=true
         rig.speed=0 rig.velocity=0
@@ -200,13 +329,14 @@ local function simulate(dt)
         rig.s.speed=0 rig.s.firing=false rig.s.gas=0 rig.s.yaw=0 rig.s.delta=0
         rig.s.rpm=3000 rig.s.gear=1
     else
-        rig:step(dt,gas,flag("brake"),flag("right")-flag("left"),flag("boost")>0,not a.practice and advanceTraffic or nil)
+        rig:step(dt,gas,flag("brake"),flag("right")-flag("left"),flag("boost")>0 and (not a.fuel or a.fuel>0),not a.practice and a.mode~=7 and advanceTraffic or nil)
     end
     if not rig.grounded then recover() end
     local pos=rig.root.Position/U
     local prior,gate=lap.lap,lap.index
     local valid,crossedAt=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,rig.road)
     if crossedAt then
+        if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid)) end
         Splits.advance(lap.sectors,gate,crossedAt,valid or (lap.lap==prior and lap.valid))
     end
     if lap.lap>prior then
@@ -214,11 +344,14 @@ local function simulate(dt)
         a.records[prior]={time=crossedAt,valid=valid}
         rig.s.boost=d.boostSeconds
         if valid then
-            if a.practice then best=lap.best end
+            if a.practice then best=lap.best bests[c.id]=best end
             toast("LAP COMPLETE    /    BOOST 100%")
         else toast("INVALID LAP    /    BOOST REFILLED") end
     end
+    W.conditions(a,c,rig.s,dt,(pos-previous).Magnitude)
     Race.tick(a,c,lap,pos,rig.s,dt,(pos-previous).Magnitude)
+    W.result(a,c,lap,crossedAt,dt)
+    if a.mode==7 then link:move(dt,pos,rig.s,a) end
     previous=pos
     local g=c.gates[lap.index]
     local dx,dz=g.x-pos.X,g.z-pos.Z
@@ -226,11 +359,17 @@ local function simulate(dt)
     wrong=rig.velocity>4 and rig.root.CFrame.LookVector:Dot(V(g.dx,0,g.dz))<-.27
     if a.finished then
         phase="finish"
+        if not remote and not a.failed then
+            local clean=true
+            for _,row in ipairs(a.records) do if not row.valid then clean=false end end
+            link.note=Career.reward(link.data,c.id,a.mode,a.finished,clean)
+        elseif a.failed and #a.records<a.laps then link:send("cancel") end
         held={}
         rig.s.firing=false
         rig.speed=0 rig.velocity=0 rig.s.speed=0 rig.s.rpm=3000 rig.s.gas=0
-    elseif Race.service(a,lap,pos,rig.s) then
-        rig.s.firing=false
+    elseif W.enter(a,lap,pos,rig.s) then
+        rig.s.firing=false rig.s.crash=nil rig.s.gas=0
+        rig.s.wallLatch=nil rig.s.contactX=nil rig.s.contactZ=nil
     end
 end
 run.PreSimulation:Connect(function(dt)
@@ -259,8 +398,24 @@ local function chaseHeading(s,dt)
     return heading-lag
 end
 run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
+    local renderDt=dt
+    if options.paused then dt=0 end
     local cf=rig.root.CFrame
+    livery(Career.paint[link.data.paint or 1])
     draw(cf,rig.s,rig.wheels,rig.velocity,dt)
+    crew(a.pitRun)
+    if a.mode==7 then
+        for i,peer in ipairs(link.peers) do
+            local car=opponents[i]
+            if peer.seen and not peer.gone then
+                local p={x=peer.x,z=peer.z,dx=math.cos(peer.h),dz=math.sin(peer.h)}
+                local dx,dz=peer.x-cf.Position.X/U,peer.z-cf.Position.Z/U
+                if dx*dx+dz*dz>9 and not peer.rank then
+                    car.draw(spawnFrame(p),car.s,rig.wheels,peer.speed,dt)
+                else car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,dt) end
+            elseif peer.gone then car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,dt) end
+        end
+    end
     effects(rig.s,cf)
     for i,bot in ipairs(a.bots) do
         local car=opponents[i]
@@ -290,14 +445,14 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     local front=V(math.cos(rig.s.heading),0,math.sin(rig.s.heading))
     local angle=chaseHeading(rig.s,dt)
     local behind=V(math.cos(angle),0,math.sin(angle))
-    local lift=options.high and 4.15 or 2.78
-    boostPull=boostPull+((rig.s.firing and 1 or 0)-boostPull)*(1-math.exp(-dt*7))
-    local back=(options.high and 10.4 or 7.35)+boostPull*.64
+    local lift=options.high and 4.15 or 1.92
+    boostPull=boostPull+((rig.s.firing and not options.reduce and 1 or 0)-boostPull)*(1-math.exp(-dt*7))
+    local back=(options.high and 10.4 or 5.15)+boostPull*.38
     local view=cf.Position+(V(0,lift,0)-behind*back)*U
     -- Bias framing toward the turn, keeping the car on the outside of the image.
     local ahead=options.high and (behind*.7+front*.3) or (behind*.42+front*.58)
-    local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or .12,0))*U
-    local target=56+math.clamp(rig.speed/90,0,1)*(options.high and 14 or 10)+boostPull*4
+    local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or -.24,0))*U
+    local target=(options.high and 56 or 54)+math.clamp(rig.speed/90,0,1)*(options.high and 14 or 10)+boostPull*6
     if options.camera==3 then
         -- Driver eye line, ahead of the helmet mesh and behind the halo.
         view=cf.Position+(front*.48+V(0,.62,0))*U
@@ -315,7 +470,11 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         view=view+offset+V(0,rise*U,0)
         aim=aim+offset-V(0,rise*.7*U,0)
     end
-    if phase=="grid" or phase=="finish" then
+    if a.pitRun and a.pitRun.phase=="BOX" then
+        view=cf.Position+(front*3.95-cf.RightVector*4.6+V(0,2.05,0))*U
+        aim=cf.Position+V(0,.15*U,0)
+        target=43
+    elseif phase=="grid" or phase=="finish" then
         local side=cf.RightVector
         view=cf.Position+(front*5.05+side*(-4.85+math.sin(elapsed*.33)*.48)+V(0,1.30,0))*U
         local size=cam.ViewportSize
@@ -332,8 +491,9 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     cam.FieldOfView=cam.FieldOfView+(target-cam.FieldOfView)*(1-math.exp(-dt*8))
     local tone=phase=="lights" and math.ceil(count) or phase=="race" and a.elapsed<.6 and 4 or 0
     if signals then signals(tone) end
-    options.audio=motor(rig.s,tone,options.mute)
-    delay=delay+dt
+    screen(dt,cam,c,a.wet or 0,boostPull,options.reduce)
+    options.audio=motor(rig.s,tone,options.mute or options.paused,a)
+    delay=delay+renderDt
     if delay>=1/30 then
         delay=delay%(1/30)
         local active=phase=="race" or phase=="practice"
@@ -341,7 +501,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         guide(station,rig.speed,options.line and active and not options.test)
         local status
         if options.rolling then status=mobile and "HOLD GAS    /    220 KM/H" or "UP    /    FLYING START    220 KM/H"
-        elseif a.pit>0 then status=string.format("TYRE CHANGE   %.1f",a.pit)
+        elseif a.pitRun then status=a.pit>0 and string.format("SERVICE   %.1f",a.pit) or "PIT LANE   /   LIMITER"
         elseif elapsed<expiry then status=message
         elseif trialAngle then status=mobile and "HOLD GAS TO TEST" or "HOLD UP TO TEST"
         elseif options.test then status=nil
@@ -351,8 +511,9 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif rig.s.wall>0 then status="WALL CONTACT"
         elseif rig.s.impact and rig.s.impact.kind=="car" and rig.s.impact.age<.32 then status="CAR CONTACT"
         elseif not rig.road or (rig.s.offroad or 0)>=.5 then status="OFF TRACK"
-        elseif phase=="race" and lap.lap<Race.laps and a.servicedLap~=lap.lap
+        elseif phase=="race" and lap.lap<a.laps and a.servicedLap~=lap.lap
             and a.progress%c.length>c.length-230 then status="PIT RIGHT    /    BELOW 100 KM/H"
+        elseif a.rules and a.fuel<=.4 then status=lap.lap<a.laps and "LOW FUEL    /    BOX THIS LAP" or "LOW FUEL"
         elseif a.draft then status="SLIPSTREAM"
         elseif rig.s.firing then status="BOOST"
         elseif not lap.valid then status="INVALID LAP" end

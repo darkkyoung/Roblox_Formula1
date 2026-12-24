@@ -67,35 +67,78 @@ function S.build(c,venue)
     -- Each tile stays within the part-size limit, even at the track's extremes.
     for col=-1,1 do
         for _,row in ipairs({-1,1}) do
-            at(base,352*col,-.56,87*row,352.04,1,174.04,"759452","road",Enum.Material.Grass,"Grass")
-            at(base,550*col,-3.80,270*row,550.04,2,540.04,sea,nil,Enum.Material.SmoothPlastic,"Sea").Reflectance=.12
+            at(base,352*col,-.56,87*row,352,1,174,"759452","road",Enum.Material.Grass,"Grass")
+            at(base,550*col,-3.80,270*row,550,2,540,sea,nil,Enum.Material.SmoothPlastic,"Sea").Reflectance=.12
         end
     end
     local pts=c.points
-    for i=1,#pts-1 do
+    -- Cross sections at a joint share the angle bisector. In the segment's
+    -- tangent frame the cut station is affine in signed lateral offset.
+    local n=#pts-1
+    local edges={}
+    for i=1,n do
         local a,b=pts[i],pts[i+1]
-        local pos=V((a.x+b.x)*.5,0,(a.z+b.z)*.5)*U
-        local f=CFrame.lookAt(pos,pos+V(b.x-a.x,0,b.z-a.z))
-        local len=b.s-a.s
-        local curve=(a.dx*b.dz-a.dz*b.dx)
+        local length=b.s-a.s
+        edges[i]={x=(b.x-a.x)/length,z=(b.z-a.z)/length,len=length}
+    end
+    local function miter(a,b)
+        return (a.x*b.z-a.z*b.x)/(1+a.x*b.x+a.z*b.z)
+    end
+    for i=1,n do
+        local a,b=pts[i],pts[i+1]
+        local e=edges[i]
+        local start=miter(edges[(i-2)%n+1],e)
+        local finish=-miter(e,edges[i%n+1])
+        local f=CFrame.lookAt(V(a.x,0,a.z)*U,V(b.x,0,b.z)*U)
+        local function ribbon(lo,hi,y,h,tint,solid,mat,name)
+            if lo>hi then lo,hi=hi,lo end
+            local w,x=hi-lo,(hi+lo)*.5
+            local a0,a1=lo*start,hi*start
+            local b0,b1=e.len+lo*finish,e.len+hi*finish
+            local first,last=math.max(a0,a1),math.min(b0,b1)
+            assert(last>first,"Inverted road section")
+            local base=f*CF(x*U,y*U,-(first+last)*U*.5)
+            local parent=solid=="road" and road or solid==true and barriers or world
+            part(parent,name,base,w,h,last-first,tint,solid~=nil,mat)
+            local function tip(z0,z1,sign)
+                local span=math.abs(z1-z0)
+                if span<.00035 then return end
+                local up=V(0,0,sign)
+                local back=V((z0-z1)*sign>0 and 1 or -1,0,0)
+                local rot=CFrame.fromMatrix(V(),up:Cross(back),up,back)
+                local frame=f*CF(x*U,y*U,-(z0+z1)*U*.5)*rot
+                part(parent,name,frame,h,span,w,tint,solid~=nil,mat,"Wedge")
+            end
+            tip(a0,a1,1)
+            tip(b0,b1,-1)
+            if solid=="road" then
+                surfaces[#surfaces+1]={x=a.x,z=a.z,fx=e.x,fz=e.z,lo=lo,hi=hi,
+                    start=start,finish=finish,len=e.len,top=y+h/2,name=name}
+            end
+        end
+        local curve=a.dx*b.dz-a.dz*b.dx
         local curved=math.abs(curve)>.005
-        at(f,0,-.135+(i%2)*.001,0,c.width,.27,len+1.02,"50565B","road",Enum.Material.Asphalt,"Asphalt")
+        ribbon(-8,8,-.135,.27,c.asphalt or "414852","road",Enum.Material.Asphalt,"Asphalt")
         for _,side in ipairs({-1,1}) do
-            at(f,side*7.79,.01,0,.19,.015,len+.38,white)
+            ribbon(side*7.69,side*7.88,.011,.016,white,nil,nil,"Edge")
             if curved then
-                at(f,side*8.55,-.026,0,1.12,.112,len+.8,i%2==0 and red or white,"road",nil,"Kerb")
+                ribbon(side*8,side*9.1,-.022,.112,i%2==0 and (c.kerb or red) or white,"road",nil,"Kerb")
             else
-                at(f,side*8.55,-.025,0,1.12,.05,len+.1,"178E89","road",nil,"Apron")
+                ribbon(side*8,side*9.1,-.027,.054,c.apron or "178E89","road",nil,"Apron")
+            end
+            if not curved and side==1 and a.x> -161 and b.x<=85 and math.abs(a.z)<.0001 then
+                ribbon(9.1,13.85,-.084,.168,"374856","road",Enum.Material.Asphalt,"Apron")
+                ribbon(13.34,13.51,.013,.014,"FBC747",nil,nil,"PitPaint")
             end
             local outside=curve*side<-.005
             if outside then
-                at(f,side*11.9,-.065,0,5.65,.06,len+1.17,"CDB68C","road",Enum.Material.Sand,"Gravel")
+                ribbon(side*9.1,side*14.745,-.065,.06,"CDB68C","road",Enum.Material.Sand,"Gravel")
             end
-            at(f,side*15,.52,0,.51,1.27,len+1.48,
-                outside and (i%4<2 and red or white) or (curved and "C3CACA" or "223440"),
+            ribbon(side*14.745,side*15.255,.52,1.27,
+                outside and (i%4<2 and (c.kerb or red) or white) or (curved and "C3CACA" or "223440"),
                 true,Enum.Material.Concrete,"Barrier")
             if outside or not curved then
-                at(f,side*15,1.22,0,.54,.19,len+1.46,black)
+                ribbon(side*14.73,side*15.27,1.25,.19,black,nil,nil,"Coping")
             end
         end
     end
@@ -138,6 +181,6 @@ function S.build(c,venue)
     end
     local signals=venue and venue.build(S,c,world,panel)
     world.Parent=workspace
-    return road,barriers,surfaces,signals
+    return road,barriers,surfaces,signals,world
 end
 return S

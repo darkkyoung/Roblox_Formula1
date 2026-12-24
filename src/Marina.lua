@@ -9,6 +9,7 @@ local concrete,metal=Enum.Material.Concrete,Enum.Material.Metal
 local function pose(f,x,y,z) return f*CF(x*U,y*U,z*U) end
 function Marina.build(scene,c,world,panel)
     local start=scene.frame(c.points[1])
+    local red,aqua=c.kerb or red,c.apron or aqua
     local function block(f,x,y,z,w,h,l,tint,name,angle,mat,shape)
         return scene.part(world,name or "Port",pose(f,x,y,z)*(angle or CF()),w,h,l,tint,false,mat,shape)
     end
@@ -53,10 +54,41 @@ function Marina.build(scene,c,world,panel)
             end
         end
     end
-    bridge(55,"BREAKWATER   GP",true)
-    bridge(435,"MARINA   STRAIGHT",false)
+    bridge(55,c.title.."   GP",true)
+    bridge(435,({"MARINA   STRAIGHT","DOCK   ROAD","STEEL   DISTRICT"})[c.id],false)
     bridge(1245,"PHILAMENT",false)
-    bridge(1790,"NORTH   QUAY",false)
+    bridge(1790,({"NORTH   QUAY","SOUTH   PIER","THE   FOUNDRY"})[c.id],false)
+    if c.id==2 then
+        -- Harbour cranes beyond the right-hand wall of the first straight.
+        for j=0,2 do
+            local f=pose(start,0,0,-274-55*j)
+            for _,x in ipairs({23,39}) do
+                block(f,x,13,0,2,26,2,red,"Crane",nil,metal)
+                strut(f,x,13,0,x-8,25,0,.72,red)
+                block(f,x,1.6,0,4,3,6,navy,"Crane")
+            end
+            block(f,23.5,25.9,0,44,2,3,red,"Crane",nil,metal)
+            block(f,37,24.3,0,9,3.8,5,navy,"Crane")
+            strut(f,23,26,0,23,34,0,.75,salt)
+            strut(f,23,34,0,3,27,0,.33,navy)
+            strut(f,23,34,0,43,27,0,.33,navy)
+            for i=1,3 do
+                block(f,27,1.3+(i-1)*2.64,10,12,2.6,3,i%2==0 and aqua or red,"Cargo")
+            end
+        end
+    elseif c.id==3 then
+        -- Steel gallery on the approach to the first braking boards.
+        for j=0,9 do
+            local f=pose(start,0,0,-218-17*j)
+            for _,k in ipairs({-1,1}) do
+                block(f,k*16.9,5,0,1.65,10,1.2,navy,"Iron")
+                strut(f,k*16.9,4,0,k*10,10,0,.74,red)
+                block(f,k*13.8,9.5,0,.45,.24,16.92,salt,"Strip",nil,Enum.Material.Neon)
+            end
+            block(f,0,10.33,0,35,1.26,1.18,navy,"Iron")
+            block(f,0,11.1,0,35.1,.31,16.98,aqua,"Roof")
+        end
+    end
 
     -- Twelve numbered garages, recessed bay doors and a long tinted skybox.
     for j=0,11 do
@@ -126,7 +158,7 @@ function Marina.build(scene,c,world,panel)
                 block(start,15.36*k,2.83,z-15,.057,.052,30,alloy)
             end
             block(start,15.35*k,2.19,z-7.5,.039,1.76,14.95,"648898","Mesh").Transparency=.83
-            sign(start,14.689*k,.609,z-7.5,10.75,.79,-k*math.pi/2,navy,j%3==0 and "BREAKWATER" or "PHILAMENT",j%3==0 and aqua or salt)
+            sign(start,14.689*k,.609,z-7.5,10.75,.79,-k*math.pi/2,navy,j%3==0 and c.title or "PHILAMENT",j%3==0 and aqua or salt)
             block(start,14.69*k,.095,z-7.5,.08,.145,14.98,j%3==0 and red or aqua)
         end
         for j=0,4 do
@@ -181,10 +213,14 @@ function Marina.build(scene,c,world,panel)
     for i=1,36 do
         local x,z=random(-100,620),random(69,129)
         local h=random(7,29)
+        local clear=true
+        for _,q in ipairs(c.points) do if (q.x-x)^2+(q.z-z)^2<41^2 then clear=false break end end
+        if clear then
         local f=CF(x*U,0,z*U)
         block(f,0,h*.5,0,17,h,15,i%2==0 and light or alloy,"Town",nil,concrete)
         block(f,0,h*.8,0,17.3,h*.22,15.25,glass,"Town")
         block(f,0,h,0,17.45,.66,15.58,i%4==0 and red or salt,"Town")
+        end
     end
     for j=1,221 do
         local p=c.sample(random(0,c.length))

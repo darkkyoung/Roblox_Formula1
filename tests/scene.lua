@@ -27,7 +27,7 @@ end
 cf.__mul=function(a,b)
     return frame(a:PointToWorldSpace(b.Position),a:vec(b.RightVector),a:vec(b.UpVector),a:vec(-b.LookVector))
 end
-CFrame={}
+CFrame={fromMatrix=frame}
 function CFrame.new(x,y,z) return frame(type(x)=="table" and x or V(x,y,z),xx,yy,zz) end
 function CFrame.lookAt(p,q)
     local f=(q-p).Unit
@@ -57,6 +57,7 @@ RaycastParams={new=dummy}
 local parts,labels={},{}
 local function make(cls)
     local it={ClassName=cls,Name=cls,InputBegan=event(),Activated=event()}
+    function it:Destroy() self.destroyed=true end
     function it:PivotTo(f) self.frame=f end
     function it:GetVelocityAtPosition() return self.AssemblyLinearVelocity end
     if cls=="TextLabel" or cls=="TextButton" then labels[#labels+1]=it end
@@ -78,13 +79,22 @@ end
 local run={PreSimulation=event(),PostSimulation=event(),BindToRenderStep=function(self,n,i,f) self.draw=f end}
 local input={KeyboardEnabled=true,TouchEnabled=false,InputBegan=event(),InputEnded=event(),WindowFocusReleased=event(),TextBoxFocused=event()}
 local function child(_,k) return k end
-local pack={WaitForChild=child}
+local pack={WaitForChild=child,FindFirstChild=function() end}
 local services={RunService=run,Players={LocalPlayer={WaitForChild=child}},UserInputService=input,Lighting={},
-    ReplicatedStorage={WaitForChild=function() return pack end}}
+    ReplicatedStorage={FindFirstChild=function() end,WaitForChild=function() return pack end}}
 game={GetService=function(_,k) return assert(services[k]) end}
-local testRig,session
+local testRig,session,activeLap
 require=function(k)
     local module=dofile("src/"..k..".lua")
+    if k=="Circuit" then
+        local function instrument(course)
+            local new,route=course.new,course.route
+            course.new=function(...) activeLap=new(...) return activeLap end
+            course.route=function(...) return instrument(route(...)) end
+            return course
+        end
+        instrument(module)
+    end
     if k=="Race" then
         local original=module.new
         module.new=function(...) session=original(...) return session end
@@ -234,13 +244,13 @@ workspace.noGround=false
 run.PreSimulation.call(1/60)
 assert(r.grounded and r.speed==0)
 key("Up",false)
-assert(counts.Asphalt==230 and counts.Tyre==216 and counts.Bodywork>500 and counts.Spoke==28)
+assert(counts.Asphalt>500 and counts.Tyre==216 and counts.Bodywork>500 and counts.Spoke==28)
 print("PASS | scene + client mock",#parts,"parts",counts.Asphalt,"road segments",counts.Kerb,"kerbs")
 -- Exercise the race from lights to results using digital inputs alone on flat test ground.
 local track=dofile("src/Circuit.lua")
 local director=dofile("src/Race.lua")
 director.prepare(track)
-key("X",true) key("B",true) key("T",true) key("Up",true)
+key("X",true) key("B",true) key("T",true) key("T",true) key("Up",true)
 assert(session.hard and not session.pro)
 local refills=0
 for i=1,60*300 do
@@ -305,7 +315,7 @@ for _,high in ipairs({false,true}) do
             return cameraLag()+math.deg((math.atan2(look.Z,look.X)-r.s.heading+math.pi)%(2*math.pi)-math.pi)
         end
         local offset=framing()
-        assert(math.abs(offset-(high and .31 or 1.59))<.02)
+        assert(math.abs(offset-(high and .31 or 1.92))<.02)
         for i=1,hz/2 do drawAt(214) end
         assert(math.abs(cameraLag())<.03)
         for i=1,hz/2 do drawAt(214-70*i/hz) end
@@ -345,7 +355,7 @@ print("PASS | C cycles chase, high chase, cockpit, nose and back")
 -- not only a mock plane or the solver's own signed distance.
 local boxes={}
 for _,p in ipairs(parts) do
-    if p.Name=="Barrier" then
+    if p.Name=="Barrier" and p.ClassName=="Part" then
         local f=p.CFrame.LookVector
         boxes[#boxes+1]={x=p.Position.X*.28,z=p.Position.Z*.28,fx=f.X,fz=f.Z,
             l=p.Size.Z*.28/2,w=p.Size.X*.28/2}
@@ -711,7 +721,7 @@ do
     assert(rig.s.gas==0 and rig.s.turn==0)
     tap("VIEW")
     local move=hold("GRID") release(move)
-    tap("90°")
+    tap("DRILLS") tap("90°")
     local start=hold("GAS")
     for i=1,45 do run.PreSimulation.call(1/60) run.draw(1/60) end
     release(start)
@@ -720,3 +730,118 @@ do
     assert(not rig.s.impact and rig.speed==0)
     print("PASS | touch mock: launch, brake, steer, boost, individual releases, view, grid, trial and reset")
 end
+
+-- Compare actual horizontal Part and WedgePart faces with the mitered
+-- boundaries. A sample just before and just after every join must lie on
+-- exactly one polygon. This is independent from SurfaceField:at().
+do
+    local scene=dofile("src/Scenery.lua")
+    local surface=dofile("src/SurfaceField.lua")
+    local samples,joints=0,0
+    for id=1,3 do
+        local course=track.route(id)
+        local first=#parts+1
+        local _,_,rects=scene.build(course)
+        local field=surface.new(rects)
+        local asphalt={}
+        local area=0
+        for i=first,#parts do
+            local p=parts[i]
+            if p.Name=="Asphalt" then
+                asphalt[#asphalt+1]=p
+                local wedge=p.ClassName=="WedgePart"
+                local height=wedge and p.Size.X or p.Size.Y
+                assert(math.abs(p.CFrame.Position.Y+height*.5)<1e-5)
+                area=area+(wedge and p.Size.Y*.5 or p.Size.X)*p.Size.Z*.28^2
+            end
+        end
+        assert(math.abs(area-course.length*16)<1e-4,"asphalt area changed")
+        local function count(x,z)
+            local total=0
+            for _,p in ipairs(asphalt) do
+                local loc=p.CFrame.Position
+                if math.abs(loc.X*.28-x)<45 and math.abs(loc.Z*.28-z)<45 then
+                    local q=p.CFrame:PointToObjectSpace(V(x,-.1,z)/.28)
+                    local dx,dy,dz=q.X/p.Size.X,q.Y/p.Size.Y,q.Z/p.Size.Z
+                    if math.max(math.abs(dx),math.abs(dy),math.abs(dz))<=.50000001
+                        and (p.ClassName~="WedgePart" or dy<=dz+1e-8) then total=total+1 end
+                end
+            end
+            return total
+        end
+        local last
+        for _,r in ipairs(rects) do
+            if r.name=="Asphalt" then
+                joints=joints+1
+                for _,offset in ipairs({-7.8,-3.3,0,3.3,7.8}) do
+                    for _,shift in ipairs({-.002,.002}) do
+                        local station=offset*r.start+shift
+                        local x=r.x+r.fx*station-r.fz*offset
+                        local z=r.z+r.fz*station+r.fx*offset
+                        assert(field:at(x,z)=="Asphalt")
+                        local n=count(x,z)
+                        assert(n==1,string.format("track %d station %.4f, %.4f / offset %.3f covered %d times",id,x,z,offset,n))
+                        samples=samples+1
+                    end
+                end
+                last=r
+            end
+        end
+        for x=-115,-4 do assert(field:at(x,11.1)=="Apron","pit lane surface") end
+    end
+    print("PASS | physical asphalt faces, planar area and exactly one surface at both sides of",joints,"joints,",samples,"probes")
+end
+key("X",true) frames()
+for i=2,4 do
+    local old=testRig
+    key("Q",true) frames()
+    assert(testRig~=old and old.root.destroyed and math.abs(session.length-track.route((i-1)%3+1).length)<.001)
+    key("P",true) key("Up",true) frames()
+    assert(session.practice and testRig.speed>0)
+    local stamp=session.elapsed
+    key("O",true) frames()
+    assert(session.elapsed==stamp)
+    key("O",true) frames()
+    assert(session.elapsed>stamp)
+    key("X",true) frames()
+end
+key("K",true) frames()
+key("K",true) key("E",true) key("Up",true)
+for j=1,183 do run.PreSimulation.call(1/60) end
+run.draw(1/30)
+assert(session.mode==2 and #session.bots==0 and testRig.speed*3.6>=220)
+print("PASS | route rotation, rig replacement, practice, garage navigation, time attack launch")
+
+
+-- Stage the final approach, then let the real client, controls, race
+-- director and HUD take the car all the way through the box and finish line.
+key("X",true) key("E",true) key("N",true) key("Return",true) frames()
+for i=1,185 do run.PreSimulation.call(1/60) end
+assert(session.mode==3 and #session.bots==1)
+key("T",true) key("U",true)
+local chosen=session.service.tyre
+session.damage,session.wear,session.fuel=.27,.67,.75
+session.progress=track.length-114
+activeLap.index=#track.gates-3
+local point=V(-114,0,10.55)/.28
+testRig:reset(CFrame.lookAt(point,point+xx),false)
+testRig.s.speed=23
+run.PreSimulation.call(1/60)
+assert(session.pitRun and session.ghost)
+local success=false
+for i=1,900 do
+    run.PreSimulation.call(1/60)
+    if i%3==0 then run.draw(.05) end
+    local pit=session.pitRun
+    if not pit then break end
+    if not success and pit.phase=="BOX" and pit.fraction>.4 then
+        key("Space",true) key("Space",false)
+        success=pit.good
+    end
+end
+assert(success and not session.pitRun and session.stops==1)
+assert(session.tyre==chosen and session.damage==.27 and session.wear<.01 and session.fuel>session.fuelLimit-.01)
+key("Up",true)
+for i=1,18 do run.PreSimulation.call(1/60) end
+assert(activeLap.lap==2 and session.records[1].valid and testRig.s.boost==testRig.capacity)
+print("PASS | full pit approach, wheel gun, selective service, drivable exit, clean gate crossing and boost refill")

@@ -10,13 +10,6 @@ function FX.new(scene,c,line)
         local cf=scene.frame(c.sample(d))*CFrame.new(offset*U,y*U,0)
         return scene.part(parent,name,cf,w,h,len,tint,false,Enum.Material.Neon)
     end
-    for k=1,20 do
-        mark("ServiceStripe",-85+(k-.5)*3.15,4,.025,.13,.012,2.65,"46F1D0")
-        mark("ServiceStripe",-85+(k-.5)*3.15,8,.025,.13,.012,2.65,"46F1D0")
-    end
-    for i=1,6 do
-        mark("ServiceBox",-75+i*7,6,.03,3.6,.014,.45,"46F1D0").Transparency=.42
-    end
     for i=1,34 do
         local p=mark("PaceMark",0,0,.038,.53,.018,2.8,"55DEBB")
         p.Transparency=1
@@ -52,6 +45,6 @@ function FX.new(scene,c,line)
                 states[i]=state
             end
         end
-    end
+    end,parent
 end
 return FX

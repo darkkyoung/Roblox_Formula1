@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v1.6.1"
+NAME = "Formula-BreakwaterGP-v2.0.0-rc1"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -17,13 +17,16 @@ subprocess.run([lua, 'tests/race.lua'], check=True)
 subprocess.run([lua, 'tests/line.lua'], check=True)
 subprocess.run([lua, 'tests/telemetry.lua'], check=True)
 subprocess.run([lua, 'tests/contacts.lua'], check=True)
+for suite in ('weekend','server','audio'):
+    subprocess.run([lua, f'tests/{suite}.lua'], check=True)
 # Replay against the preserved release rather than a second copy of its speed math.
-baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.6.0.rbxlx')
+baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.6.1.rbxlx')
 with tempfile.TemporaryDirectory() as directory:
-    source = Path(directory)/'Dynamics-v1.6.0.lua'
+    source = Path(directory)/'Dynamics-v1.6.1.lua'
     module = next(m for m in baseline.iter('Item') if m.findtext('Properties/string') == 'Dynamics')
     source.write_text(module.findtext('Properties/ProtectedString'), encoding='utf-8')
     subprocess.run([lua, 'tests/speed_parity.lua', str(source)], check=True)
+    baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.6.0.rbxlx')
     race = Path(directory)/'Race-v1.6.0.lua'
     module = next(m for m in baseline.iter('Item') if m.findtext('Properties/string') == 'Race')
     race.write_text(module.findtext('Properties/ProtectedString'), encoding='utf-8')
@@ -115,7 +118,9 @@ with tempfile.TemporaryDirectory() as directory:
         # The five rival cars are spawned by the session director at runtime.
         if name in {"Strut","Tyre","Bodywork","Spoke","Marker"} and v[3]>14:
             continue
-        if not (-300<v[3]<96 and abs(v[5])<135) and name!='Grass':
+        if not (-210<v[3]<79 and abs(v[5])<110) and name!='Grass':
+            continue
+        if name in {"Detail","Port","Crowd","Mechanic","Tier","Mesh","Seats","PitPaint","Sign","Bay","Glazing"}:
             continue
         emit_part(preview,name,col,shape,v,values[18:])
     # Generate six editable Roblox models directly from their client geometry.
@@ -162,6 +167,7 @@ starter=add(add(root,'StarterPlayer'),'StarterPlayerScripts')
 for path in sorted(Path('src').glob('*.lua')):
     cls,parent=('Script',server) if path.stem.endswith('.server') else (
         ('LocalScript',starter) if path.stem.endswith('.client') else ('ModuleScript',mod))
+    assert path.stat().st_size < 200_000
     script=add(parent,cls,path.name.split('.')[0])
     prop(script,'ProtectedString','Source',path.read_text(encoding='utf-8'))
     if cls!='ModuleScript': prop(script,'bool','Disabled','false')
@@ -175,7 +181,7 @@ for path in Path('src').glob('*.lua'):
 assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
 assert len(list(parsed.findall(".//Item[@class='Part']")))>110
 assert len(parsed.findall(".//Item[@class='WedgePart']"))>=20
-guide=Path('docs/13_BREAKWATER_V161.md')
+guide=Path('docs/14_BREAKWATER_V20.md')
 def archive(filename,entries):
     with zipfile.ZipFile(filename,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for name,data in entries.items():
@@ -188,6 +194,8 @@ def archive(filename,entries):
             assert z.read(name)==data
     print('PASS |',filename,filename.stat().st_size,'bytes')
 print('PASS |',place,place.stat().st_size,'bytes')
-archive(OUT/'Breakwater-Cars-v1.6.1.zip',models)
+archive(OUT/'Breakwater-Cars-v2.0.0-rc1.zip',models)
 archive(OUT/(NAME+'.zip'),{place.name:place.read_bytes(),guide.name:guide.read_bytes(),
-        **{'Cars/'+name:data for name,data in models.items()}})
+        **{str(p):p.read_bytes() for p in Path("audio").glob("*.ogg")},
+        **{str(p):p.read_bytes() for p in (Path("tools/audio_ids.json"),Path("tools/bind_audio.py"))},
+        **{'Cars/' +name:data for name,data in models.items()}})

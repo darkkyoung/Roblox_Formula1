@@ -47,7 +47,7 @@ end
 local function shift(c,b,x,z)
     local p=c.sample(b.progress)
     b.progress=b.progress+x*p.dx+z*p.dz
-    b.lane=clamp(b.lane+z*p.dx-x*p.dz,-6.7,6.7)
+    b.lane=clamp(b.lane+z*p.dx-x*p.dz,-6.7,(b.service or b.leaving) and 11.8 or 6.7)
     local q=c.sample(b.progress)
     b.p.x,b.p.z=q.x-b.lane*q.dz,q.z+b.lane*q.dx
 end
@@ -96,10 +96,10 @@ function Traffic.resolve(a,c,d,s,x,z)
     if not p then p={} a.carPose=p end
     p.x,p.z,p.dx,p.dz=x,z,math.cos(s.heading),math.sin(s.heading)
     for i,b in ipairs(a.bots) do
-        if not b.finish then
+        if not b.finish and not b.box then
             for j=i+1,#a.bots do
                 local other=a.bots[j]
-                if not other.finish then pair(a,c,d,s,b.p,b,other) end
+                if not other.finish and not other.box then pair(a,c,d,s,b.p,b,other) end
             end
             if a.ghost then
                 if overlap(p,b.p) then a.ghostHold=true end

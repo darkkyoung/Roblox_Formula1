@@ -146,10 +146,10 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
             s.speed=clamp(old+net*dt,0,s.cap)
         end
         if s.brake>0 then
-            s.speed=min(s.speed,max(0,old-(curve(braking,kph)*s.brake+rolling)*dt))
+            s.speed=min(s.speed,max(0,old-(curve(braking,kph)*s.brake*(s.brakeScale or 1)+rolling)*dt))
         end
     elseif s.brake>0 then
-        s.speed=max(0,old-curve(braking,kph)*s.brake*dt)
+        s.speed=max(0,old-curve(braking,kph)*s.brake*(s.brakeScale or 1)*dt)
     elseif old>s.cap then
         local settle=multiplier<.9 and 17 or 7
         s.speed=max(s.cap,old-settle*dt)

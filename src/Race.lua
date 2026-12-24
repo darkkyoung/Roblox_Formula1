@@ -121,6 +121,10 @@ local function decide(a,c,b)
     local closest,front,sideCar,sideGap,blocked=1e4,nil,nil,9,false
     b.limit=100
     b.tow=false
+    if b.service then
+        b.pass,b.neighbour=nil,nil
+        return
+    end
     if b.pass then
         local g=gap(c,b,b.pass)
         if g< -7 or g>49 or b.pass.finish or b.pass.absent then
@@ -186,12 +190,38 @@ local function drive(a,c,b,dt,now)
         end
     end
     target=clamp(target,-5.85,5.85)
+    if b.compound and a.laps>1 then
+        local wet=a.wet>.5
+        local rest=(c.length-dist%c.length)
+        local wants=b.wear>.645 or ((b.compound==3)~=wet)
+        if not b.service and wants and rest<220 and rest>142 and dist<(a.laps-1)*c.length then
+            b.service,b.pass,b.limit=true,nil,100
+        end
+        if b.service then
+            target=rest>126 and 5.65 or 10.95
+            if rest<=b.stall then
+                b.box=(b.box or 2.85)-dt
+                b.speed,b.lat,b.firing,b.braking=0,0,false,true
+                if b.box<=0 then
+                    b.box,b.service,b.wear,b.compound,b.fuel=nil,nil,0,wet and 3 or 1,a.fuelLimit
+                    b.leaving=true
+                end
+                return
+            end
+            base=min(base,math.sqrt(2*16*math.max(1,rest-b.stall))+1.5,
+                math.sqrt(25^2+2*16*math.max(0,rest-125)))
+        elseif b.leaving then
+            target=5.6
+            if b.lane<6 then b.leaving=nil end
+        end
+        base=base*(1-.16*clamp((b.wear-.69)/.31,0,1))*(b.compound==3 and 1-(1-a.wet)*.10 or 1-.15*a.wet)
+    end
     local error=abs(b.lane-lane*b.reach)
     local accel=old<26 and 10.35 or old<48 and 8.0 or old<65 and 4.55 or 2.25
     local pace=(a.pro and .969 or .797)*b.spec.pace
     local desired=min(base*pace,b.limit)
     if error>2.2 and abs(curvature)>.005 then desired=desired*(1-min(.13,.019*(error-2.2))) end
-    local charge=b.boost>0 and old>31 and future>old+4 and desired>old+1.1 and upcoming>58
+    local charge=not b.service and b.boost>0 and old>31 and future>old+4 and desired>old+1.1 and upcoming>58
         and (b.pass or future>68 or dist%c.length>c.length-240)
     b.firing=charge
     local use=charge and min(dt,b.boost) or 0
@@ -220,14 +250,18 @@ local function drive(a,c,b,dt,now)
             b.slideX,b.slideZ,b.omega=nil,nil,nil
         end
     end
-    b.lane=clamp(b.lane+b.lat*dt+sideStep,-6.7,6.7)
+    b.lane=clamp(b.lane+b.lat*dt+sideStep,-6.7,(b.service or b.leaving) and 11.8 or 6.7)
     local along=sqrt(max(0,speed*speed-b.lat*b.lat))
     local advance=(along*dt+alongStep)/max(.74,1-curvature*b.lane)
     b.progress=dist+advance
+    if b.compound then
+        b.wear=min(1,b.wear+max(0,advance)/c.length*(b.compound==2 and .40 or .20))
+        b.fuel=max(0,b.fuel-max(0,advance)/c.length*(charge and 1.32 or .94))
+    end
     local lap=math.floor(b.progress/c.length)
     if lap>b.chargedLap then b.boost,b.chargedLap=5,lap end
-    if b.progress>=Race.laps*c.length then
-        b.finish=now-dt*(b.progress-Race.laps*c.length)/max(advance,.001)
+    if b.progress>=(a.laps or Race.laps)*c.length then
+        b.finish=now-dt*(b.progress-(a.laps or Race.laps)*c.length)/max(advance,.001)
         b.firing=false
     end
     local p=Race.offset(c,b.progress,b.lane)
@@ -274,29 +308,31 @@ function Race.tick(a,c,lap,pos,s,dt,travel)
     if a.finished then return end
     if not a.moved and not a.practice then
         local n=math.ceil(dt*60)
-        for j=1,n do Race.move(a,c,s,pos.X,pos.Z,dt/n,j*dt/n,a.pit>0 or (a.recovery or 0)>0) end
+        for j=1,n do Race.move(a,c,s,pos.X,pos.Z,dt/n,j*dt/n,a.pitRun~=nil or a.pit>0 or (a.recovery or 0)>0) end
     end
     a.moved=false
     a.elapsed=a.elapsed+dt
     a.progress=Race.project(c,lap,pos)
     a.draft=false
     if a.practice then return end
-    if a.pit>0 then
+    if a.rules then
+        -- Weekend owns strategy wear, damage and service.
+    elseif a.pit>0 then
         a.pit=max(0,a.pit-dt)
         if a.pit==0 then a.wear=0 end
     else
         a.wear=min(1,a.wear+travel/c.length*(a.hard and .19 or .405)*(1+(s.firing and .15 or 0)))
     end
     local rank=1
-    local finish=lap.lap>Race.laps and (a.elapsed-lap.time) or nil
+    local finish=lap.lap>(a.laps or Race.laps) and (a.elapsed-lap.time) or nil
     for i,bot in ipairs(a.bots) do
         local ahead=bot.progress-a.progress
         local p=Race.offset(c,bot.progress,bot.lane)
         local side=(pos.X-p.x)*(-p.dz)+(pos.Z-p.z)*p.dx
         if ahead>4 and ahead<30 and abs(side)<2.3 and s.speed>22 and
             math.cos(s.heading)*p.dx+math.sin(s.heading)*p.dz>.92 and not bot.finish then a.draft=true end
-        if (finish and bot.finish and bot.finish<=finish) or
-            (not finish and (bot.finish or bot.progress>a.progress)) then rank=rank+1 end
+        if not bot.out and ((finish and bot.finish and bot.finish<=finish) or
+            (not finish and (bot.finish or bot.progress>a.progress))) then rank=rank+1 end
     end
     a.rank=rank
     a.finished=finish

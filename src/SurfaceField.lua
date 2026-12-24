@@ -6,12 +6,20 @@ local CELL=18
 function S.new(parts)
     local self={cells={}}
     for _,r in ipairs(parts) do
-        local ex=abs(r.fx)*r.l+abs(r.fz)*r.w
-        local ez=abs(r.fz)*r.l+abs(r.fx)*r.w
-        for cx=floor((r.x-ex)/CELL),floor((r.x+ex)/CELL) do
+        local x,z,ex,ez
+        if r.lo then
+            x,z=r.x+r.fx*r.len*.5,r.z+r.fz*r.len*.5
+            local width=math.max(abs(r.lo),abs(r.hi))
+            local l=r.len*.5+width*math.max(abs(r.start),abs(r.finish))
+            ex,ez=abs(r.fx)*l+abs(r.fz)*width,abs(r.fz)*l+abs(r.fx)*width
+        else
+            x,z=r.x,r.z
+            ex,ez=abs(r.fx)*r.l+abs(r.fz)*r.w,abs(r.fz)*r.l+abs(r.fx)*r.w
+        end
+        for cx=floor((x-ex)/CELL),floor((x+ex)/CELL) do
             local col=self.cells[cx] or {}
             self.cells[cx]=col
-            for cz=floor((r.z-ez)/CELL),floor((r.z+ez)/CELL) do
+            for cz=floor((z-ez)/CELL),floor((z+ez)/CELL) do
                 local bucket=col[cz] or {}
                 col[cz]=bucket
                 bucket[#bucket+1]=r
@@ -25,8 +33,14 @@ function S.new(parts)
         if bucket then
             for _,r in ipairs(bucket) do
                 local dx,dz=x-r.x,z-r.z
-                if r.top>top and abs(dx*r.fx+dz*r.fz)<=r.l+1e-6 and abs(-dx*r.fz+dz*r.fx)<=r.w+1e-6 then
-                    top,name=r.top,r.name
+                if r.top>top then
+                    local along,across=dx*r.fx+dz*r.fz,-dx*r.fz+dz*r.fx
+                    if r.lo then
+                        if across>=r.lo-1e-6 and across<=r.hi+1e-6 and along>=across*r.start-1e-6
+                            and along<=r.len+across*r.finish+1e-6 then top,name=r.top,r.name end
+                    elseif abs(along)<=r.l+1e-6 and abs(across)<=r.w+1e-6 then
+                        top,name=r.top,r.name
+                    end
                 end
             end
         end
