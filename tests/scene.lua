@@ -328,11 +328,13 @@ local function trial(face,angle,hz,initial)
     local p=V(x/.28,0,z/.28)
     r:reset(CFrame.lookAt(p,p+V(fx,0,fz)),true)
     r.s.speed=70
+    local startHeading=r.s.heading
     local keep
     for i=1,math.floor(.9*hz) do
         local v=r.s.speed
         r:step(1/hz,1,0,0,false)
         local pos=r.root.Position*.28
+        assert(math.abs((r.s.heading-startHeading+math.pi)%(2*math.pi)-math.pi)<1e-8,"wall auto-steered without input")
         assert(wall:penetration(pos.X,pos.Z,r.s.heading)<.006,"footprint penetrates track wall")
         noVisibleOverlap(pos.X,pos.Z,r.s.heading)
         if r.s.wall>0 and not keep then keep=r.speed/v end
@@ -343,7 +345,7 @@ for _,hz in ipairs({30,60,120}) do
     for _,index in ipairs({10,25,31,#track.points+9,#track.points+24,#track.points+30}) do
         for _,angle in ipairs({10,30,60,90}) do
             local keep=trial(wall.faces[index],angle,hz,3.2)
-            assert(keep>0 and keep<1.01,string.format("keep %.5f, face %d, angle %d, hz %d",keep,index,angle,hz))
+            assert(keep>=0 and keep<1.01,string.format("keep %.5f, face %d, angle %d, hz %d",keep,index,angle,hz))
             if angle>=85 then assert(keep<.25,"head-on not slowed") end
         end
     end
@@ -358,20 +360,93 @@ for _,face in ipairs(wall.faces) do
 end
 for _,side in ipairs({-1,1}) do
     for _,hz in ipairs({30,60,120}) do
-        local pos=V(100/.28,0,side*13.2/.28)
-        r:reset(CFrame.lookAt(pos,pos+xx),true)
+        -- Head-on at speed, then keep throttle held for two seconds:
+        -- no automatic rotation or meaningful creep along the wall.
+        local pos=V(100/.28,0,side*11/.28)
+        r:reset(CFrame.lookAt(pos,pos+zz*side),true)
+        r.s.speed=65
+        for i=1,2*hz do r:step(1/hz,1,0,0,false) end
+        local at=r.root.Position*.28
+        assert(r.s.speed<.1 and math.abs(at.X-100)<.01,"frontal crash crept sideways")
+        assert(math.abs(r.s.heading-side*math.pi/2)<1e-8,"frontal crash rotated")
+        -- Releasing throttle still allows deliberate steering away.
+        for i=1,hz do r:step(1/hz,0,0,0,false) end
+        for i=1,math.ceil(1.1*hz) do r:step(1/hz,0,0,-side,false) end
+        assert(r.s.heading*side<.1,"blocked car cannot steer")
+        for i=1,2*hz do r:step(1/hz,1,0,-side,false) end
+        local p=r.root.Position*.28
+        assert(side*p.Z<at.Z*side-2,"steer away failed")
+        -- Light scrape along the same wall. The nose is not auto-aligned,
+        -- and the runoff slows the car even with gas held.
+        local angle=side*math.rad(10)
+        local p0=V(100/.28,0,side*12.9/.28)
+        r:reset(CFrame.lookAt(p0,p0+V(math.cos(angle),0,math.sin(angle))),true)
         r.s.speed=50
-        for i=1,hz*2 do
-            r:step(1/hz,1,0,side,false)
+        for i=1,2*hz do
+            r:step(1/hz,1,0,0,false)
             local p=r.root.Position*.28
             noVisibleOverlap(p.X,p.Z,r.s.heading)
         end
-        assert(r.root.Position.X*.28>180 and r.s.speed>40,"scrape stalled")
-        for i=1,hz do r:step(1/hz,1,0,-side,false) end
-        assert(side*r.root.Position.Z*.28<8,"steer away failed")
+        assert(math.abs(r.s.heading-angle)<1e-8,"scrape auto-aligned")
+        assert(r.root.Position.X*.28>110 and r.s.speed<26,"scrape or runoff speed")
     end
+end
+-- Actual tyre-position classification on the long straight using scene geometry.
+-- Centre stays on the paved apron while the right-side tyres touch grass.
+do
+    local scene=dofile("src/Scenery.lua")
+    local _,_,rects=scene.build(track)
+    local surface=dofile("src/SurfaceField.lua").new(rects)
+    assert(surface:at(100,0)=="Asphalt")
+    assert(surface:at(100,8.5)=="Apron")
+    assert(surface:at(100,10)=="Grass")
+    assert(surface:penalty(100,0,0,r.wheels,"Asphalt")==0)
+    assert(surface:penalty(100,8.7,0,r.wheels,"Apron")==.5)
+    assert(surface:penalty(100,10.5,0,r.wheels,"Grass")==1)
+    local p=V(100/.28,0,10.5/.28)
+    r:reset(CFrame.lookAt(p,p+xx),true)
+    r.s.speed=150/3.6
+    workspace.surface="Grass"
+    for i=1,60 do r:step(1/60,1,0,0,true) end
+    assert(r.speed*3.6<=81 and r.s.offroad==1,"full grass did not slow")
+    workspace.surface="Asphalt"
+    p=V(100/.28,0,0)
+    r:reset(CFrame.lookAt(p,p+xx),true)
+    r.s.speed=80/3.6
+    for i=1,60 do r:step(1/60,1,0,0,false) end
+    assert(r.speed*3.6>100 and r.s.offroad==0,"normal acceleration did not recover")
+end
+-- Regression for the owner's 147–153 s recording: gas only on an
+-- outside bend. A curved barrier must not silently supply steering.
+do
+    local target
+    for i=2,#track.points-1 do
+        local a,b=track.points[i],track.points[i+1]
+        local turn=a.dx*b.dz-a.dz*b.dx
+        if turn>.08 and a.s>track.length-450 then
+            target=wall.faces[i] -- outer side for a right-hand bend
+            break
+        end
+    end
+    assert(target,"missing outside bend")
+    local angle=math.atan2(target.tz,target.tx)
+    local fx,fz=math.cos(angle),math.sin(angle)
+    local p=V((target.x+target.tx*target.len*.5+target.nx*1.3)/.28,0,
+        (target.z+target.tz*target.len*.5+target.nz*1.3)/.28)
+    r:reset(CFrame.lookAt(p,p+V(fx,0,fz)),true)
+    r.s.speed=191/3.6
+    local touched=false
+    for i=1,360 do
+        r:step(1/60,1,0,0,false)
+        local q=r.root.Position*.28
+        assert(math.abs((r.s.heading-angle+math.pi)%(2*math.pi)-math.pi)<1e-8)
+        noVisibleOverlap(q.X,q.Z,r.s.heading)
+        if r.s.wall>0 then touched=true end
+        if i==120 then assert(r.speed*3.6<100,"runoff stayed too fast") end
+    end
+    assert(touched and r.speed*3.6<80,"outside bend remained a guide rail")
 end
 local q,n=wall.queries,wall.near
 for i=1,120 do wall:resolve(100+i*.5,0,0) end
 assert(wall.queries-q==120 and wall.near==n,"broadphase did not skip open track")
-print("PASS | analytic barriers: both sides, curved joints, 10-90 deg impacts and 30/60/120 Hz; "..#wall.faces.." seams")
+print("PASS | 10-90 degree impacts, no forced steering, blocked nose and manual recovery, real tyre surface checks, "..#wall.faces.." seams")

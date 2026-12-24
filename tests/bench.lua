@@ -1,6 +1,6 @@
 -- v0.3 deterministic arcade controller tests; no tyre simulation or Studio physics.
 local D,C=dofile("src/Dynamics.lua"),dofile("src/Circuit.lua")
-for _,file in ipairs({"Body","Circuit","Drive.client","Dynamics","Hud","Lab.server","Rig","Scenery","WallField"}) do
+for _,file in ipairs({"Body","Circuit","Drive.client","Dynamics","Hud","Lab.server","Rig","Scenery","WallField","SurfaceField"}) do
     assert(loadfile("src/"..file..".lua"))
 end
 local abs,sqrt=math.abs,math.sqrt
@@ -64,7 +64,14 @@ for _,hz in ipairs({30,60,120}) do
     assert(coast.speed<120/3.6 and coast.brake==0)
     local grass=D.new() grass.speed=200/3.6
     for i=1,hz*6 do step(grass,1/hz,1,0,0,false,"Grass") end
-    assert(grass.speed<=D.maxSpeed*.48+.001)
+    assert(grass.speed<=80/3.6+.001)
+    for _,kph in ipairs({100,150,200,300}) do
+        local s=D.new() s.speed=kph/3.6
+        for i=1,hz do step(s,1/hz,1,0,0,true,"Grass") end
+        assert(s.speed<kph/3.6 and s.cap<=80/3.6+.001,"grass boost cancels drag")
+        if kph<=150 then assert(s.speed*3.6<=81) end
+        print(string.format("%d Hz grass + boost %.0f -> %.1f km/h in 1 s",hz,kph,s.speed*3.6))
+    end
     local hit=D.new() hit.speed=70
     D.hitWall(hit)
     assert(hit.speed<15 and hit.wall>0)

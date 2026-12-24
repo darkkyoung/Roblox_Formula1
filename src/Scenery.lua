@@ -52,9 +52,15 @@ function S.build(c)
     local barriers=Instance.new("Folder")
     barriers.Name="CollisionBarriers"
     barriers.Parent=world
+    local surfaces={}
     local function at(f,x,y,z,w,h,d,tint,solid,mat,name)
+        local frame=f*CF(x*U,y*U,z*U)
+        if solid=="road" and name~="Grass" then
+            local p,v=frame.Position,frame.LookVector
+            surfaces[#surfaces+1]={x=p.X/U,z=p.Z/U,fx=v.X,fz=v.Z,w=w/2,l=d/2,top=p.Y/U+h/2,name=name}
+        end
         return part(solid=="road" and road or solid==true and barriers or world,name or "Detail",
-            f*CF(x*U,y*U,z*U),w,h,d,tint,solid~=nil,mat)
+            frame,w,h,d,tint,solid~=nil,mat)
     end
     local base=CF(265*U,0,130*U)
     -- Each tile stays within the part-size limit, even at the track's extremes.
@@ -184,6 +190,6 @@ function S.build(c)
         end
     end
     world.Parent=workspace
-    return road,barriers
+    return road,barriers,surfaces
 end
 return S

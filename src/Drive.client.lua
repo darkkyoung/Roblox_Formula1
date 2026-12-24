@@ -20,14 +20,15 @@ lighting.FogStart=1200
 lighting.FogEnd=3500
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
-local road=scene.build(c)
+local road,_,surfaces=scene.build(c)
+local surfaceField=get("SurfaceField").new(surfaces)
 local wallField=get("WallField").new(c)
 local Line=get("RacingLine")
 local line=Line.new(c,get("LinePoints"),d)
 local guide=get("TrackFX").new(scene,c,line)
 local motor=get("Motor").new()
 local draw=Body.build(scene,d)
-local rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]))
+local rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]),surfaceField)
 rig.capacity=d.boostSeconds
 local opponents={}
 for i,spec in ipairs(Race.drivers) do
@@ -265,7 +266,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif wrong then status="WRONG WAY"
         elseif missed then status=mobile and "MISSED GATE   /   RESET" or "MISSED GATE   /   PRESS R"
         elseif rig.s.wall>0 then status="WALL CONTACT"
-        elseif not rig.road then status="OFF TRACK"
+        elseif not rig.road or (rig.s.offroad or 0)>=.5 then status="OFF TRACK"
         elseif phase=="race" and lap.lap<Race.laps and a.servicedLap~=lap.lap
             and a.progress%c.length>c.length-230 then status="PIT RIGHT    /    BELOW 100 KM/H"
         elseif a.draft then status="SLIPSTREAM"

@@ -74,7 +74,8 @@ local function steer(s,kph,dt)
     return s.turn*gain,s.turn*yawGain
 end
 local shifts={0,64,102,140,178,216,255,291,348}
-local surfaceSpeed={Asphalt=1,Apron=.98,Kerb=.94,Grass=.48,Gravel=.57}
+local surfaceSpeed={Asphalt=1,Apron=.98,Kerb=.94}
+local function terrainLoad(surface) return surface=="Grass" and 1 or surface=="Gravel" and .78 or surfaceSpeed[surface] and 0 or 1 end
 local function gearFor(speed,current)
     local kph=speed*3.6
     local gear=current
@@ -86,19 +87,26 @@ function D.new()
     return {speed=0,heading=0,press=0,lastDir=0,held=0,reverseTime=0,load=0,turn=0,delta=0,gas=0,brake=0,boost=D.boostSeconds,
         firing=false,gear=1,rpm=3000,yaw=0,surface="Asphalt",cap=D.maxSpeed,wall=0}
 end
-function D.step(s,dt,gas,brake,turn,boost,surface)
+function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     if dt<=0 then return 0,0 end
     s.brake=clamp(brake,0,1)
     s.gas=s.brake>0 and 0 or clamp(gas,0,1)
     s.turn=clamp(turn,-1,1)
     s.surface=surface or "Grass"
-    local multiplier=surfaceSpeed[s.surface] or .48
+    local multiplier=surfaceSpeed[s.surface] or 1
+    local terrain=clamp(offroad or terrainLoad(s.surface),0,1)
+    s.offroad=terrain
     local usable=boost and s.gas>0 and s.boost>0
     local used=usable and min(dt,s.boost) or 0
     s.firing=used>0
     s.boost=max(0,s.boost-used)
     local boostPart=used/dt
     s.cap=(D.maxSpeed+(D.boostMaxSpeed-D.maxSpeed)*boostPart)*multiplier*(s.topFactor or 1)
+    -- Dirt uses a low fixed cap: boost cannot cancel runoff resistance.
+    if terrain>0 then
+        local runoff=80/3.6
+        s.cap=math.min(s.cap,runoff+(s.cap-runoff)*(1-terrain)^2)
+    end
     local old=s.speed
     local kph=old*3.6
     local command,yawCommand=steer(s,kph,dt)
@@ -111,7 +119,24 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     local weight=u*u*(3-2*u)
     local effort=abs(s.turn)*weight
     local lift=curve(coast,kph)+steering*curve(liftInTurn,kph)
-    if s.brake>0 then
+    if terrain>0 then
+        -- Four tyres off-road: visibly slow even with throttle held. A single
+        -- wheel progressively adds rolling resistance instead of a hard cap.
+        local rolling=terrain*(2.1+max(0,kph-55)*.10)
+        local pull=curve(accel,kph)*s.gas*(1-.60*terrain)*(1+.35*boostPart*(1-terrain))*(s.power or 1)
+        local net=pull-rolling-curve(cornerLoss,kph)*effort
+        if s.gas==0 then net=-lift-rolling end
+        if old>s.cap then
+            local brakingForce=9+21*terrain
+            s.speed=max(s.cap,old-brakingForce*dt)
+            s.speed=min(s.speed,max(0,old+math.min(0,net)*dt))
+        else
+            s.speed=clamp(old+net*dt,0,s.cap)
+        end
+        if s.brake>0 then
+            s.speed=min(s.speed,max(0,old-(curve(braking,kph)*s.brake+rolling)*dt))
+        end
+    elseif s.brake>0 then
         s.speed=max(0,old-curve(braking,kph)*s.brake*dt)
     elseif old>s.cap then
         local settle=multiplier<.9 and 17 or 7
@@ -130,55 +155,66 @@ function D.step(s,dt,gas,brake,turn,boost,surface)
     s.rpm=(s.gear==1 and 3000 or 8100)+ratio*(s.gear==1 and 9000 or 3900)
     local rate=curve(turnRate,s.speed*3.6)
     if s.gas>0 and s.speed<2 then rate=max(rate,24) end
+    -- At a blocked wall the driver may steer out at walking speed. No
+    -- automatic steering and no need to keep the throttle pressed to turn.
+    if (s.contactX or (s.wallSteer or 0)>0) and s.speed<6 then rate=max(rate,95*(1-s.speed/6)) end
+    s.wallSteer=s.speed>=6 and 0 or max(0,(s.wallSteer or 0)-dt)
     s.yaw=math.rad(rate)*yawCommand*(s.handling or 1)
     s.heading=(s.heading+s.yaw*dt+math.pi)%(2*math.pi)-math.pi
     local visual=s.turn*math.rad(curve({0,27,50,24,120,16,200,9,350,6},s.speed*3.6))
     s.delta=s.delta+(visual-s.delta)*(1-math.exp(-dt*23))
     s.wall=max(0,s.wall-dt)
     local distance=(old+s.speed)*.5*dt
-    -- During a hard impact the nose takes a fraction of a second to align
-    -- with the deflected velocity. There is no free-running angular momentum.
-    local travel=s.heading
-    if s.exitAngle then
-        local delta=(s.exitAngle-s.heading+math.pi)%(2*math.pi)-math.pi
-        local cap=math.rad(430)*dt
-        travel=s.exitAngle
-        s.heading=s.heading+clamp(delta,-cap,cap)
-        if abs(delta)<=cap then s.exitAngle=nil end
-    end
-    return math.cos(travel)*distance,math.sin(travel)*distance
+    return math.cos(s.heading)*distance,math.sin(s.heading)*distance
 end
 
--- The incoming normal component is lost on impact. Shallow contacts slide
--- along the continuous face; harder ones turn out into the course, not into
--- a fixed wall-tangent direction. Recovery is short and deterministic.
+-- Only sustained physical contact constrains translation. The nose always
+-- obeys the player's steering; the wall must never choose a new heading.
+function D.wallMotion(s,dx,dz)
+    if not s.contactX then return dx,dz end
+    local nx,nz=s.contactX,s.contactZ
+    local distance=math.sqrt(dx*dx+dz*dz)
+    if distance<1e-9 then return dx,dz end
+    local inward=dx*nx+dz*nz
+    if inward>=0 then return dx,dz end
+    local impact=-inward/distance
+    local tx,tz=dx-inward*nx,dz-inward*nz
+    local along=math.sqrt(tx*tx+tz*tz)
+    -- A front-on hit is blocked. Otherwise the remaining travel is parallel
+    -- to the wall; a tiny inward probe verifies it is still touching.
+    local probe=math.min(-inward,.025)
+    if impact>=.82 or along<1e-8 then return -nx*probe,-nz*probe end
+    return tx/along*distance-nx*probe,tz/along*distance-nz*probe
+end
+
 function D.hitWall(s,nx,nz,forwardX,forwardZ,dt)
-    local vx,vz=math.cos(s.exitAngle or s.heading),math.sin(s.exitAngle or s.heading)
+    local vx,vz=math.cos(s.heading),math.sin(s.heading)
     if not nx then nx,nz=-vx,-vz end
     local norm=math.sqrt(nx*nx+nz*nz)
     if norm<.001 then return end
     nx,nz=nx/norm,nz/norm
     local impact=clamp(-(vx*nx+vz*nz),0,1)
-    local tx,tz=-nz,nx
-    local along=vx*tx+vz*tz
-    if abs(along)<.08 and forwardX then along=tx*forwardX+tz*forwardZ end
-    if along<0 then tx,tz=-tx,-tz end
-    local repeatTouch=s.wall>.25 and s.wallX and nx*s.wallX+nz*s.wallZ>.85
-    s.wallX,s.wallZ=nx,nz
-    s.wall=.45
-    if impact<.00001 then return end -- rotating corner only; position solver protects the wing
-    local tangent=math.sqrt(max(0,1-impact*impact))
-    local keep=math.sqrt((tangent*(.995-.18*impact^2))^2+(.13*impact)^2)
-    -- Avoid repeatedly applying impact braking on each tiny scrape step.
-    if repeatTouch and impact<.30 then keep=math.exp(-(0.08+impact*.9)*(dt or D.maxStep)) end
-    s.speed=s.speed*keep
-    local outward=math.rad(2+53*impact^2)
-    local exit=math.atan2(tz*math.cos(outward)+nz*math.sin(outward),tx*math.cos(outward)+nx*math.sin(outward))
-    if impact<.23 then
-        s.heading=exit
-        s.exitAngle=nil
+    local sustained=s.contactX and nx*s.contactX+nz*s.contactZ>.85
+    s.contactX,s.contactZ=nx,nz
+    s.wall=.30
+    if impact<.00001 then return end
+    if impact>=.82 then
+        -- Do not rotate the nose, rebound down-track, or advance while pinned.
+        s.speed=0
+    elseif sustained then
+        -- Contact is not a speed-preserving guide rail. Steeper sustained
+        -- scrapes lose speed progressively, while a light scrape is mild.
+        s.speed=max(0,s.speed-(1.4+35*impact^1.65)*(dt or D.maxStep))
     else
-        s.exitAngle=exit
+        local tangent=math.sqrt(max(0,1-impact*impact))
+        s.speed=s.speed*tangent*(1-.48*impact)
     end
+    if s.speed<6 then s.wallSteer=1.4 end
+    s.gear=gearFor(s.speed,s.gear)
+    local ratio=clamp((s.speed*3.6-shifts[s.gear])/(shifts[s.gear+1]-shifts[s.gear]),0,1)
+    s.rpm=(s.gear==1 and 3000 or 8100)+ratio*(s.gear==1 and 9000 or 3900)
+end
+function D.leaveWall(s)
+    s.contactX,s.contactZ=nil,nil
 end
 return D

@@ -1,9 +1,9 @@
--- Compare against the actual v1.3.0 module extracted by build.py.
+-- Compare against the actual v1.4.0 module extracted by build.py.
 local old=dofile(assert(arg[1]))
 local new=dofile("src/Dynamics.lua")
 local samples=0
 local fields={"speed","gear","rpm","cap","boost","firing","load","gas","brake","yaw","heading","delta"}
-local surfaces={"Asphalt","Kerb","Apron","Grass","Gravel"}
+local surfaces={"Asphalt","Kerb","Apron"}
 for _,hz in ipairs({30,60,120,144}) do
     local n=math.ceil(120/hz)
     local dt=1/(hz*n)
@@ -17,7 +17,7 @@ for _,hz in ipairs({30,60,120,144}) do
             local gas=t%4<3 and 1 or 0
             local brake=(t%5>4.55 or (t>2 and t<2.5)) and 1 or 0
             local boost=t%6<2.6
-            local road=t<10 and "Asphalt" or surfaces[1+math.floor(t)%5]
+            local road=t<10 and "Asphalt" or surfaces[1+math.floor(t)%#surfaces]
             for _=1,n do
                 old.step(a,dt,gas,brake,turn,boost,road)
                 new.step(b,dt,gas,brake,turn,boost,road)
@@ -33,4 +33,4 @@ for _,hz in ipairs({30,60,120,144}) do
         end
     end
 end
-print("PASS | v1.3.0 speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")
+print("PASS | v1.4.0 on-road speed, corner load, transmission and boost identical on matched inputs and surfaces",samples,"steps")

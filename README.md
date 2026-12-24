@@ -1,12 +1,13 @@
 # PHILAMENT — Formula Racing
-> Roblox 포뮬러 레이싱 | Breakwater GP v1.4.0 | 작업명 **Formula Racing** (미확정)
+> Roblox 포뮬러 레이싱 | Breakwater GP v1.5.0 | 작업명 **Formula Racing** (미확정)
 
 ## 다운로드 및 시승
 
-v1.4.0은 벽 충돌을 연속적인 트랙 경계와 차량 외곽 기반으로 교체했다. 정상/무효 랩 모두 완주 시 부스트가 다시 충전되며, C로 추격 → 높은 추격 → 콕핏 → 노즈 시점을 순환한다. HUD/유도선과 먼 AI 차량 렌더링을 최적화했다. v1.3.0의 가감속, 코너 감속, 조향, 변속 및 레이싱 라인은 유지한다. [시승 지점과 검증 범위](docs/09_DRIVING_V14.md)
+v1.5.0은 벽에 닿았을 때 차량을 강제로 돌리던 충돌 회복 조향을 제거했다. 가벼운 접촉은 벽의 법선 성분만 제한하고, 정면 충돌은 정지한다. 벽에 박힌 차량은 플레이어가 직접 조향해 빠져나온다. 네 바퀴의 실제 노면 위치를 기준으로 잔디·자갈 감속을 강화했다. 온로드 조향·가감속, 카메라, 부스트 및 레이싱 라인은 v1.4.0을 유지한다. [시승 및 검증](docs/10_DRIVING_V15.md)
 
 | 버전 | 즉시 다운로드 | 용도 |
 |---|---|---|
+| v1.5.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.5.0.rbxlx) | 벽 자동 조향 제거 · 오프로드 감속 |
 | v1.4.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.4.0.rbxlx) | 벽 충돌 · 랩 부스터 · 두 시점 · 최적화 |
 | v1.3.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.3.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.3.0.rbxlx) | 조향 반응 · 벽 접촉 · 레이싱 라인 |
 | v1.2.0 | [ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.2.0.zip) · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/main/dist/Formula-BreakwaterGP-v1.2.0.rbxlx) | 짧은 조향 입력 정밀도 및 기본 추격 카메라 개선 |
@@ -41,6 +42,7 @@ v1.0.0은 AI 5대와 경쟁하는 로컬 1인용 경기다. 기본 설정은 Clu
 3. 차별화를 서두르지 않되, 코드·데이터·트랙·아트·UI는 독자적인 구현을 사용한다.
 
 ## 문서
+- [v1.5.0 벽 및 오프로드 감속](docs/10_DRIVING_V15.md)
 - [v1.4.0 충돌, 시점, 부스트 충전 및 최적화](docs/09_DRIVING_V14.md)
 - [v1.0.0 Breakwater GP 경기와 테스트](docs/07_BREAKWATER_GP.md)
 - [벤치마크 및 초기 기획 노트](docs/01_DISCOVERY.md)

@@ -1,9 +1,9 @@
--- Client-local, anchored arcade car. The body always moves in the commanded heading.
+-- Client-local, anchored arcade car. The nose only follows player steering.
 -- Raycast = surface material/height only. A continuous wall field resolves the full vehicle footprint.
 local Rig={}
 local U=1/.28
 local V=Vector3.new
-function Rig.new(d,road,wallField,frame)
+function Rig.new(d,road,wallField,frame,surfaceField)
     local root=Instance.new("Part")
     root.Name="Arcade carrier"
     root.Size=V(1.88,.36,4.38)*U
@@ -55,13 +55,21 @@ function Rig.new(d,road,wallField,frame)
         for i=1,count do
             if not name then break end
             local s=self.s
-            local dx,dz=d.step(s,h,gas,brake,turn,boost,name)
+            local burden=surfaceField and surfaceField:penalty(x,z,s.heading,wheels,name)
+            local dx,dz=d.step(s,h,gas,brake,turn,boost,name,burden)
+            dx,dz=d.wallMotion(s,dx,dz)
             local hit,nx,nz,tx,tz
             x,z,hit,nx,nz,tx,tz=wallField:resolve(x+dx,z+dz,s.heading)
             if hit then
                 d.hitWall(s,nx,nz,tx,tz,h)
-                -- A steering correction changes the footprint; resolve it, too.
-                x,z=wallField:resolve(x,z,s.heading)
+            elseif s.contactX then
+                -- Keep contact while resting, even though there is no new
+                -- penetration. Never apply another impact while stationary.
+                local nearX,nearZ=wallField:touch(x,z,s.heading)
+                if nearX then
+                    s.contactX,s.contactZ=nearX,nearZ
+                    if s.speed<6 then s.wallSteer=1.4 end
+                else d.leaveWall(s) end
             end
             if dx~=0 or dz~=0 or hit then
                 pos=V(x*U,pos.Y,z*U)
@@ -70,6 +78,7 @@ function Rig.new(d,road,wallField,frame)
             end
         end
         updateSurface(self,name)
+        if surfaceField then self.s.offroad=surfaceField:penalty(x,z,self.s.heading,wheels,name) end
         self.velocity=self.s.speed
         self.speed=self.s.speed
         local forward=V(math.cos(self.s.heading),0,math.sin(self.s.heading))

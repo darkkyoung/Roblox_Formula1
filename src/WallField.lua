@@ -50,7 +50,7 @@ function W.new(c)
     -- Four conservative wing/body corners + two side points. The footprint
     -- encloses the rendered car, not just the carrier or its centre.
     local offsets={2.86,1.03,2.86,-1.03,-2.18,1.03,-2.18,-1.03,0,1.03,0,-1.03}
-    local function contact(bucket,x,z,angle)
+    local function contact(bucket,x,z,angle,margin)
         local fx,fz=math.cos(angle),math.sin(angle)
         local deepest,normalX,normalZ,alongX,alongZ=0
         for k=1,#offsets,2 do
@@ -67,7 +67,7 @@ function W.new(c)
             if face and best<25 then
                 local signed=qx*face.nx+qz*face.nz
                 -- At miter vertices use the face normal, never the wall-part end cap.
-                local penetration=.045-signed
+                local penetration=(margin or .045)-signed
                 if penetration>deepest then
                     deepest,normalX,normalZ=penetration,face.nx,face.nz
                     alongX,alongZ=face.tx,face.tz
@@ -99,6 +99,14 @@ function W.new(c)
             x,z=x+a*depth,z+b*depth
         end
         return x,z,hit,nx,nz,tx,tz
+    end
+    -- A stationary car at the resolved clearance is still touching. Keep
+    -- steering recovery available without repeatedly applying impact braking.
+    function field:touch(x,z,angle)
+        local bucket=candidates(self,x,z)
+        if not bucket then return nil end
+        local depth,nx,nz=contact(bucket,x,z,angle,.075)
+        if depth>0 then return nx,nz end
     end
     function field:penetration(x,z,angle)
         local bucket=candidates(self,x,z)
