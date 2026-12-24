@@ -47,7 +47,7 @@ function S.new(parts)
         return name
     end
     local function load(name)
-        return name=="Grass" and 1 or name=="Gravel" and .78 or 0
+        return name=="Grass" and 1 or name=="Gravel" and .84 or 0
     end
     function self:penalty(x,z,angle,wheels,centre)
         local fx,fz=math.cos(angle),math.sin(angle)

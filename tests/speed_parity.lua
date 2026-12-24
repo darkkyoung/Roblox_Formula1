@@ -3,7 +3,7 @@ local old=dofile(assert(arg[1]))
 local new=dofile("src/Dynamics.lua")
 local samples=0
 local fields={"speed","gear","rpm","cap","boost","firing","load","gas","brake","yaw","heading","delta"}
-local surfaces={"Asphalt","Kerb","Apron","Grass","Gravel"}
+local surfaces={"Asphalt","Kerb","Apron"}
 for _,hz in ipairs({30,60,120,144}) do
     local n=math.ceil(120/hz)
     local dt=1/(hz*n)
@@ -16,6 +16,7 @@ for _,hz in ipairs({30,60,120,144}) do
                 ({1,0,-1,1,-1,0,0,1})[1+math.floor(t*10)%8]
             local gas=t%4<3 and 1 or 0
             local brake=(t%5>4.55 or (t>2 and t<2.5)) and 1 or 0
+            if brake>0 then gas=1 end -- compare positive drive and brakes; reverse is a new feature
             local boost=t%6<2.6
             local road=t<10 and "Asphalt" or surfaces[1+math.floor(t)%#surfaces]
             for _=1,n do

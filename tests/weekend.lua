@@ -47,7 +47,7 @@ for route=1,3 do
         local clicked=false
         for n=1,15*hz do
             local pt,speed,ended=W.service(a,dt)
-            assert(pt.x>=x-.0001 and pt.x<=-3.999 and pt.z<=11.1001 and pt.z>=5.699)
+            assert(pt.x>=x-.0001 and pt.x<=22.001 and pt.z<=11.5501 and pt.z>=5.699)
             c.advance(lap,dt,x,z,pt.x,pt.z,true)
             x,z=pt.x,pt.z
             if a.pitRun and a.pitRun.phase=="BOX" and not clicked and a.pitRun.fraction>.4 then
@@ -59,9 +59,7 @@ for route=1,3 do
             if ended then assert(speed>0) break end
         end
         assert(clicked and not a.pitRun and a.stops==1 and a.wear==0 and a.damage==0 and a.fuel==a.fuelLimit and a.tyre==3)
-        assert(lap.index==#c.gates and lap.valid)
-        local valid=c.advance(lap,.15,x,z,1,5.7,true)
-        assert(valid and lap.lap==2 and lap.index==1)
+        assert(lap.lap==2 and lap.index==1 and lap.valid)
         assert(not W.enter(a,lap,{X=-87,Z=11},s))
     end
     local a=event(c,1)

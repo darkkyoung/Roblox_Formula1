@@ -30,7 +30,7 @@ function Rig.new(d,road,wallField,frame,surfaceField)
     end
     local function updateSurface(self,name)
         self.grounded=name~=nil
-        self.road=name=="Asphalt" or name=="Apron" or name=="Kerb"
+        self.road=name=="Asphalt" or name=="Apron" or name=="Kerb" or name=="PitLane"
         self.s.surface=name or "Air"
     end
     function rig:reset(f,resetCharge)
@@ -100,7 +100,7 @@ function Rig.new(d,road,wallField,frame,surfaceField)
         end
         updateSurface(self,name)
         if surfaceField then self.s.offroad=surfaceField:penalty(x,z,self.s.heading,wheels,name) end
-        self.velocity=self.s.speed
+        self.velocity=self.s.speed*(self.s.reversing and -1 or 1)
         self.speed=self.s.speed
         if self.s.crash then
             local vx,vz=d.velocity(self.s)

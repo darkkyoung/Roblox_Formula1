@@ -65,7 +65,7 @@ function Race.new(c,practice,hard,pro,line)
     Race.prepare(c)
     local a={practice=practice,hard=hard,pro=pro,elapsed=0,rank=6,
         wear=0,pit=0,stops=0,servicedLap=0,progress=0,bots={},draft=false,records={},
-        player={speed=0,progress=0,lane=0,lat=0},contacts=0}
+        player={speed=0,progress=0,lane=0,lat=0},contacts=0,bestSectors={}}
     if practice then a.rank=1 return a end
     makePlan(c,line)
     for i,spec in ipairs(Race.drivers) do
@@ -152,7 +152,14 @@ local function decide(a,c,b)
             end
         end
     end
-    if front and not b.pass and (b.speed-front.speed>1.1 or closest<9) then
+    -- In a duel, a trailing rival commits early, including when the
+    -- player takes a slightly different line. No speed teleport/rubber band.
+    local rivalGap=a.player.progress-b.progress
+    if b.duel and not b.pass and not a.player.absent and rivalGap>0 and rivalGap<64
+        and b.speed>=a.player.speed-2 then
+        front,closest,blocked=a.player,rivalGap,abs(a.player.lane-b.lane)<2.65
+    end
+    if front and not b.pass and (b.duel and b.speed>=front.speed-2 or b.speed-front.speed>1.1 or closest<9) then
         local direction=front.lane>b.lane and -1 or 1
         if abs(front.lane-b.lane)<.28 then direction=front.lane>0 and -1 or 1 end
         for _,sign in ipairs({direction,-direction}) do
@@ -164,7 +171,7 @@ local function decide(a,c,b)
         end
     end
     if front and (blocked or not b.pass) then
-        local loss=b.pass and 5.8 or 8.2
+        local loss=b.pass and 4.9 or 8.2
         local braking=math.max(0,closest-loss)
         b.limit=max(0,min(front.speed+(closest-loss)*2.05,sqrt(front.speed^2+38*braking)))
     end
@@ -193,12 +200,12 @@ local function drive(a,c,b,dt,now)
     if b.compound and a.laps>1 then
         local wet=a.wet>.5
         local rest=(c.length-dist%c.length)
-        local wants=b.wear>.645 or ((b.compound==3)~=wet)
+        local wants=b.wear>.49 or ((b.compound==3)~=wet)
         if not b.service and wants and rest<220 and rest>142 and dist<(a.laps-1)*c.length then
             b.service,b.pass,b.limit=true,nil,100
         end
         if b.service then
-            target=rest>126 and 5.65 or 10.95
+            target=rest>162 and 5.65 or 11.55
             if rest<=b.stall then
                 b.box=(b.box or 2.85)-dt
                 b.speed,b.lat,b.firing,b.braking=0,0,false,true
@@ -211,17 +218,17 @@ local function drive(a,c,b,dt,now)
             base=min(base,math.sqrt(2*16*math.max(1,rest-b.stall))+1.5,
                 math.sqrt(25^2+2*16*math.max(0,rest-125)))
         elseif b.leaving then
-            target=5.6
+            target=rest>15 and rest<c.length-30 and 11.55 or 5.6
             if b.lane<6 then b.leaving=nil end
         end
-        base=base*(1-.16*clamp((b.wear-.69)/.31,0,1))*(b.compound==3 and 1-(1-a.wet)*.10 or 1-.15*a.wet)
+        base=base*(1-.39*clamp((b.wear-.38)/.62,0,1))*(b.compound==3 and 1-(1-a.wet)*.10 or 1-.15*a.wet)
     end
     local error=abs(b.lane-lane*b.reach)
     local accel=old<26 and 10.35 or old<48 and 8.0 or old<65 and 4.55 or 2.25
-    local pace=(a.pro and .969 or .797)*b.spec.pace
+    local pace=(b.duel and (a.pro and 1.09 or .99) or (a.pro and .969 or .797))*b.spec.pace
     local desired=min(base*pace,b.limit)
     if error>2.2 and abs(curvature)>.005 then desired=desired*(1-min(.13,.019*(error-2.2))) end
-    local charge=not b.service and b.boost>0 and old>31 and future>old+4 and desired>old+1.1 and upcoming>58
+    local charge=not b.service and b.boost>0 and old>31 and (future>old+4 or b.duel and b.pass and upcoming>65) and (b.duel and desired>old-1 or desired>old+1.1) and upcoming>58
         and (b.pass or future>68 or dist%c.length>c.length-240)
     b.firing=charge
     local use=charge and min(dt,b.boost) or 0
@@ -284,7 +291,7 @@ function Race.move(a,c,s,x,z,dt,offset,absent)
     local p=c.sample(station)
     player.lane=(z-p.z)*p.dx-(x-p.x)*p.dz
     player.progress=station
-    player.speed=s.speed*(math.cos(s.heading)*p.dx+math.sin(s.heading)*p.dz)
+    player.speed=(s.reversing and -s.speed or s.speed)*(math.cos(s.heading)*p.dx+math.sin(s.heading)*p.dz)
     player.lat=s.speed*(math.sin(s.heading)*p.dx-math.cos(s.heading)*p.dz)
     -- All five decisions see the same snapshot. The path follower runs every
     -- substep, tactical decisions are refreshed at 20 Hz.
@@ -295,7 +302,30 @@ function Race.move(a,c,s,x,z,dt,offset,absent)
     end
     for _,b in ipairs(a.bots) do
         if not b.finish then
+            local prior=b.progress
             drive(a,c,b,dt,a.elapsed+offset)
+            -- Timestamp sector/lap crossings on the same ordered cut stations
+            -- as the player, including pit time. No fabricated fastest times.
+            if b.progress>prior then
+                local n=#c.gates
+                local cuts={math.floor(n/3+.5),math.floor(n*2/3+.5),n}
+                local sector=b.timingSector or 1
+                local lap=b.timingLap or 0
+                local mark=b.timingMark or 0
+                local station=lap*c.length+c.length*cuts[sector]/n
+                if prior<station and b.progress>=station then
+                    local t=a.elapsed+offset-dt+dt*(station-prior)/(b.progress-prior)
+                    local duration=t-mark
+                    a.bestSectors[sector]=math.min(a.bestSectors[sector] or math.huge,duration)
+                    b.timingMark=t
+                    if sector==3 then
+                        local total=t-(b.lapMark or 0)
+                        b.lapMark=t
+                        a.fastestLap=math.min(a.fastestLap or math.huge,total)
+                        b.timingSector=1 b.timingLap=lap+1
+                    else b.timingSector=sector+1 end
+                end
+            end
         else
             b.speed=max(0,b.speed-dt*15)
             b.progress=b.progress+dt*b.speed

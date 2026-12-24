@@ -76,11 +76,11 @@ assert(db.u39==nil)
 game.shutdown()
 print("PASS | server: two-player start, poses, ordered gates, invalid lap, ranks, duplicate finish, save, rejoin, offline fallback")
 
-send(back,"begin",2,2)
+send(back,"begin",2,3)
 now=now+3
 local route=C.route(2)
-for i,g in ipairs(route.gates) do
-    if i==5 then
+for lap=1,2 do for i,g in ipairs(route.gates) do
+    if i==5 and lap==1 then
         send(back,"pause")
         now=now+50
         send(back,"resume")
@@ -88,5 +88,6 @@ for i,g in ipairs(route.gates) do
     now=now+.8
     send(back,"gate",i,g.x,g.z,true)
 end
-assert(math.abs(db.u17.best["2-2"]-.8*#route.gates)<.0001)
+end
+assert(math.abs(db.u17.best["2-3"]-.8*#route.gates*2)<.0001)
 print("PASS | server clock excludes solo pause, second course reward saved")

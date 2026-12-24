@@ -5,13 +5,21 @@ function Splits.new(lap)
     return {cuts={math.floor(size/3+.5),math.floor(2*size/3+.5),size},
         sector=1,completed={},best={},mark=0}
 end
-function Splits.advance(t,gate,time,valid)
+function Splits.advance(t,gate,time,valid,sessionBest)
     local i=t.sector
     if gate~=t.cuts[i] then return end
     local duration=time-t.mark
     t.mark=time
     local entry={time=duration,valid=valid}
     if valid and t.best[i] then entry.delta=duration-t.best[i] end
+    sessionBest=sessionBest or t.sessionBest or {}
+    t.sessionBest=sessionBest
+    local personal=t.best[i]
+    if not valid then entry.tint="FF5353"
+    elseif not sessionBest[i] or duration<sessionBest[i]-.001 then
+        entry.tint="D079FF" sessionBest[i]=duration
+    elseif not personal or duration<personal-.001 then entry.tint="49DF79"
+    else entry.tint="FFD34F" end
     t.completed[i]=entry
     if i==3 then
         if valid then

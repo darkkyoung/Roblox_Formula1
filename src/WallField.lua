@@ -81,7 +81,36 @@ function W.new(c)
         end
         return deepest,normalX,normalZ,alongX,alongZ,armX,armZ
     end
+    -- SAT against the finite pit divider. Unlike the outside barrier this
+    -- has two drivable sides and end faces. The long box is tested only nearby.
+    local function pit(x,z,angle,margin)
+        if x< -90 or x> -14 or math.abs(z-9.05)>4 then return 0 end
+        local fx,fz=math.cos(angle),math.sin(angle)
+        local sx,sz=-fz,fx
+        -- Centre of the conservative wing footprint is 0.34 m forward.
+        local dx,dz=x+.34*fx+52,z+.34*fz-9.05
+        local depth,nx,nz=math.huge,0,0
+        for i=1,4 do
+            local ax,az
+            if i==1 then ax,az=1,0 elseif i==2 then ax,az=0,1
+            elseif i==3 then ax,az=fx,fz else ax,az=sx,sz end
+            local reach=34*abs(ax)+.21*abs(az)+2.52*abs(ax*fx+az*fz)+1.03*abs(ax*sx+az*sz)+(margin or .045)
+            local along=dx*ax+dz*az
+            local overlap=reach-abs(along)
+            if overlap<=0 then return 0 end
+            if overlap<depth then
+                depth=overlap
+                local sign=along>=0 and 1 or -1
+                nx,nz=ax*sign,az*sign
+            end
+        end
+        return depth,nx,nz,nz,-nx,0,0
+    end
     function field:resolve(x,z,angle)
+        local p,nx0,nz0,tx0,tz0,rx0,rz0=pit(x,z,angle)
+        if p>1e-8 then
+            return x+nx0*p,z+nz0*p,true,nx0,nz0,tx0,tz0,rx0,rz0
+        end
         local bucket=candidates(self,x,z)
         self.queries=self.queries+1
         if not bucket then return x,z end
@@ -108,6 +137,8 @@ function W.new(c)
     -- A stationary car at the resolved clearance is still touching. Keep
     -- steering recovery available without repeatedly applying impact braking.
     function field:touch(x,z,angle,margin)
+        local p,nx,nz=pit(x,z,angle,margin or .075)
+        if p>0 then return nx,nz end
         local bucket=candidates(self,x,z)
         if not bucket then return nil end
         local depth,nx,nz=contact(bucket,x,z,angle,margin or .075)
@@ -115,7 +146,7 @@ function W.new(c)
     end
     function field:penetration(x,z,angle)
         local bucket=candidates(self,x,z)
-        return bucket and contact(bucket,x,z,angle) or 0
+        return math.max(pit(x,z,angle),bucket and contact(bucket,x,z,angle) or 0)
     end
     return field
 end

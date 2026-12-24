@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v2.0.0-rc1"
+NAME = "Formula-BreakwaterGP-v2.1.0-rc1"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -17,7 +17,7 @@ subprocess.run([lua, 'tests/race.lua'], check=True)
 subprocess.run([lua, 'tests/line.lua'], check=True)
 subprocess.run([lua, 'tests/telemetry.lua'], check=True)
 subprocess.run([lua, 'tests/contacts.lua'], check=True)
-for suite in ('weekend','server','audio'):
+for suite in ('weekend','server','audio','regress21'):
     subprocess.run([lua, f'tests/{suite}.lua'], check=True)
 # Replay against the preserved release rather than a second copy of its speed math.
 baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.6.1.rbxlx')
@@ -116,50 +116,13 @@ with tempfile.TemporaryDirectory() as directory:
             continue
         # Keep one complete player car and the buildings seen from the grid.
         # The five rival cars are spawned by the session director at runtime.
-        if name in {"Strut","Tyre","Bodywork","Spoke","Marker"} and v[3]>14:
+        if name in {"Strut","Tyre","Bodywork","Spoke","Marker","Pivot"}:
             continue
         if not (-210<v[3]<79 and abs(v[5])<110) and name!='Grass':
             continue
         if name in {"Detail","Port","Crowd","Mechanic","Tier","Mesh","Seats","PitPaint","Sign","Bay","Glazing"}:
             continue
         emit_part(preview,name,col,shape,v,values[18:])
-    # Generate six editable Roblox models directly from their client geometry.
-    # Keep the body and each wheel in their own independent submodels.
-    subprocess.run([lua,'tests/scene.lua',str(table),'cars'],check=True)
-    cars={}
-    for line in table.read_text(encoding='utf-8').splitlines():
-        values=line.split(maxsplit=23)
-        key,col,shape=values[:3]
-        if shape=='Camera':
-            continue
-        team,section,name=key.split('/')
-        if team not in cars:
-            tree=ET.Element('roblox',attrib=root.attrib)
-            for tag in ('null','nil'):
-                ET.SubElement(tree,'External').text=tag
-            main=add(tree,'Model',team)
-            cars[team]=(tree,main,{})
-        tree,main,sections=cars[team]
-        if section not in sections:
-            sections[section]=add(main,'Model',section)
-        v=list(map(float,values[3:18]))
-        emit_part(sections[section],name,col,shape,v,values[18:])
-    assert len(cars)==6
-    models={}
-    for team,(tree,main,sections) in sorted(cars.items()):
-        assert set(sections)=={'Body','Front_L','Front_R','Rear_L','Rear_R'}
-        data=ET.tostring(tree,encoding='utf-8',xml_declaration=True)
-        copy=ET.fromstring(data)
-        assert len(copy.findall(".//Item[@class='WedgePart']"))>=20
-        assert len(copy.findall(".//Item[@class='SurfaceGui']"))==4
-        assert len(copy.findall(".//Item[@class='Part']"))>=130
-        assert len(copy.findall(".//Item[@class='Script']"))==0
-        for part in copy.iter('Item'):
-            if part.get('class') in {'Part','WedgePart'}:
-                assert part.findtext("Properties/bool[@name='Anchored']")=='true'
-                assert part.findtext("Properties/bool[@name='CanCollide']")=='false'
-        models[team+'.rbxmx']=data
-    print('PASS | six editable, script-free cars:', ', '.join(models))
 rep=add(root,'ReplicatedStorage')
 mod=add(rep,'Folder','DrivingLab')
 server=add(root,'ServerScriptService')
@@ -179,9 +142,9 @@ for path in Path('src').glob('*.lua'):
            and item.find('Properties/string').text==path.name.split('.')[0]]
     assert len(items)==1 and items[0].find('Properties/ProtectedString').text==path.read_text(encoding='utf-8')
 assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
-assert len(list(parsed.findall(".//Item[@class='Part']")))>110
-assert len(parsed.findall(".//Item[@class='WedgePart']"))>=20
-guide=Path('docs/14_BREAKWATER_V20.md')
+assert len(list(parsed.findall(".//Item[@class='Part']")))>=90
+assert {"MeshData1","MeshData2","MeshData3","MeshFactory"} <= {m.findtext("Properties/string") for m in parsed.findall(".//Item[@class='ModuleScript']")}
+guide=Path('docs/15_BREAKWATER_V21.md')
 def archive(filename,entries):
     with zipfile.ZipFile(filename,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for name,data in entries.items():
@@ -194,8 +157,9 @@ def archive(filename,entries):
             assert z.read(name)==data
     print('PASS |',filename,filename.stat().st_size,'bytes')
 print('PASS |',place,place.stat().st_size,'bytes')
-archive(OUT/'Breakwater-Cars-v2.0.0-rc1.zip',models)
+assets={str(p):p.read_bytes() for p in (Path("assets/Formula21.blend"),Path("assets/Formula21.fbx"),Path("tools/install_meshes.lua"),Path("tools/model_formula.py"),Path("docs/Car-v21.jpg"))}
+archive(OUT/'Breakwater-Cars-v2.1.0-rc1.zip',assets)
 archive(OUT/(NAME+'.zip'),{place.name:place.read_bytes(),guide.name:guide.read_bytes(),
         **{str(p):p.read_bytes() for p in Path("audio").glob("*.ogg")},
         **{str(p):p.read_bytes() for p in (Path("tools/audio_ids.json"),Path("tools/bind_audio.py"))},
-        **{'Cars/' +name:data for name,data in models.items()}})
+        **assets})

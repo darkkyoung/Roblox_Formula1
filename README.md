@@ -1,3 +1,15 @@
+# PHILAMENT · Breakwater GP 2.1 RC1
+
+**[전체 게임 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.1.0-rc1/dist/Formula-BreakwaterGP-v2.1.0-rc1.zip)** · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.1.0-rc1/dist/Formula-BreakwaterGP-v2.1.0-rc1.rbxlx) · [Blender/FBX 차량](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.1.0-rc1/dist/Breakwater-Cars-v2.1.0-rc1.zip) · [조작법 및 메시 설정](docs/15_BREAKWATER_V21.md)
+
+![Blender에서 실제 제작 및 렌더한 차량](docs/Car-v21.jpg)
+
+**2.1 변경사항:** 정차 후 후진, 1:1 재추월, 강한 잔디/타이어 마모 페널티, 피트 벽/진입/합류, O 일시정지 패널, 섹터 타이머 색상, 3종목만 선택, Blender 곡면 메시 차량. P 연습, E 종목, Enter 경기, I 피트 전략.
+
+Studio 실제 실행 및 메시 권한 검증 전 RC입니다. 전체 설치 가이드와 제한은 위 문서에 있습니다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.0 RC1
 
 **[전체 게임 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.0.0-rc1/dist/Formula-BreakwaterGP-v2.0.0-rc1.zip)** · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.0.0-rc1/dist/Formula-BreakwaterGP-v2.0.0-rc1.rbxlx) · [차량 6대](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.0.0-rc1/dist/Breakwater-Cars-v2.0.0-rc1.zip) · [조작법과 공개 전 점검표](docs/14_BREAKWATER_V20.md)

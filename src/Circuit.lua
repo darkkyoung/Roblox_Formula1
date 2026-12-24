@@ -111,6 +111,7 @@ function C.advance(state,dt,x0,z0,x1,z1,onRoad)
     local p=C.gates[state.index]
     local before=(x0-p.x)*p.dx+(z0-p.z)*p.dz
     local after=(x1-p.x)*p.dx+(z1-p.z)*p.dz
+    if not onRoad then state.valid=false end
     if before>=0 or after<0 then return false end
     local t=-before/(after-before)
     local across=(z0+(z1-z0)*t-p.z)*p.dx-(x0+(x1-x0)*t-p.x)*p.dz

@@ -75,8 +75,8 @@ local function steer(s,kph,dt)
     return s.turn*gain,s.turn*yawGain
 end
 local shifts={0,64,102,140,178,216,255,291,348}
-local surfaceSpeed={Asphalt=1,Apron=.98,Kerb=.94}
-local function terrainLoad(surface) return surface=="Grass" and 1 or surface=="Gravel" and .78 or surfaceSpeed[surface] and 0 or 1 end
+local surfaceSpeed={Asphalt=1,Apron=.98,Kerb=.94,PitLane=1}
+local function terrainLoad(surface) return surface=="Grass" and 1 or surface=="Gravel" and .84 or surfaceSpeed[surface] and 0 or 1 end
 local function gearFor(speed,current)
     local kph=speed*3.6
     local gear=current
@@ -104,10 +104,32 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     s.offroad=terrain
     local hit=s.impact
     if hit and hit.age<2 then hit.age=hit.age+dt end
+    -- Brake becomes reverse only after coming to a complete stop and
+    -- holding brake alone for 0.22 s. Throttle stops reverse before driving.
+    if not s.crash and s.brake>0 and gas<=0 and s.speed<.01 then
+        s.reverseHold=(s.reverseHold or 0)+dt
+    else s.reverseHold=0 end
+    if not s.crash and (s.reversing or s.reverseHold>=.22) then
+        local old=s.speed
+        s.reversing=true s.firing=false s.gas=0
+        s.cap=10
+        local driving=s.brake>0 and gas<=0
+        s.speed=driving and min(s.cap,old+5.8*dt) or max(0,old-(gas>0 and 18 or 7)*dt)
+        s.gear=1
+        s.rpm=3000+4000*(s.speed/s.cap)
+        local v=(old+s.speed)*.5
+        s.yaw=-math.rad(64)*min(v/4,1)*s.turn
+        s.heading=(s.heading+s.yaw*dt+math.pi)%(2*math.pi)-math.pi
+        local visual=s.turn*math.rad(27)
+        s.delta=s.delta+(visual-s.delta)*(1-math.exp(-dt*23))
+        s.wall=max(0,s.wall-dt)
+        if s.speed==0 and not driving then s.reversing=nil s.reverseHold=0 end
+        return -math.cos(s.heading)*v*dt,-math.sin(s.heading)*v*dt
+    end
     -- A blocked nose cannot store an invisible launch or spend a boost charge.
     local normal=(s.crash or s.contactX) and s.wallLatch
     local blocked=normal and (math.cos(s.heading)*normal.x+math.sin(s.heading)*normal.z)<-.985
-    local usable=not blocked and boost and s.gas>0 and s.boost>0
+    local usable=not blocked and terrain<.5 and (s.topFactor or 1)>.38 and boost and s.gas>0 and s.boost>0
     local used=usable and min(dt,s.boost) or 0
     s.firing=used>0
     s.boost=max(0,s.boost-used)
@@ -115,8 +137,10 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     s.cap=(D.maxSpeed+(D.boostMaxSpeed-D.maxSpeed)*boostPart)*multiplier*(s.topFactor or 1)
     -- Dirt uses a low fixed cap: boost cannot cancel runoff resistance.
     if terrain>0 then
-        local runoff=80/3.6
-        s.cap=math.min(s.cap,runoff+(s.cap-runoff)*(1-terrain)^2)
+        local runoff=(s.surface=="Gravel" and 57 or 45)/3.6
+        s.cap=math.min(s.cap,runoff+(s.cap-runoff)*(1-terrain)^2.4)
+    elseif s.surface=="PitLane" then
+        s.cap=math.min(s.cap,100/3.6)
     end
     local old=s.speed
     if s.crash then s.crash.old=old end
@@ -134,12 +158,12 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     if terrain>0 then
         -- Four tyres off-road: visibly slow even with throttle held. A single
         -- wheel progressively adds rolling resistance instead of a hard cap.
-        local rolling=terrain*(2.1+max(0,kph-55)*.10)
-        local pull=curve(accel,kph)*s.gas*(1-.60*terrain)*(1+.35*boostPart*(1-terrain))*(s.power or 1)
+        local rolling=terrain*(3.8*min(1,old/4)+max(0,kph-40)*.18)
+        local pull=curve(accel,kph)*s.gas*(1-.58*terrain)*(1+.35*boostPart*(1-terrain))*(s.power or 1)
         local net=pull-rolling-curve(cornerLoss,kph)*effort
         if s.gas==0 then net=-lift-rolling end
         if old>s.cap then
-            local brakingForce=9+21*terrain
+            local brakingForce=16+42*terrain
             s.speed=max(s.cap,old-brakingForce*dt)
             s.speed=min(s.speed,max(0,old+math.min(0,net)*dt))
         else
@@ -151,7 +175,7 @@ function D.step(s,dt,gas,brake,turn,boost,surface,offroad)
     elseif s.brake>0 then
         s.speed=max(0,old-curve(braking,kph)*s.brake*(s.brakeScale or 1)*dt)
     elseif old>s.cap then
-        local settle=multiplier<.9 and 17 or 7
+        local settle=(s.surface=="PitLane" or (s.topFactor or 1)<.93) and 34 or multiplier<.9 and 17 or 7
         s.speed=max(s.cap,old-settle*dt)
         if s.gas==0 then s.speed=min(s.speed,max(0,old-lift*dt)) end
     elseif s.gas>0 then
@@ -224,9 +248,11 @@ end
 function D.velocity(s)
     local a=s.crash
     if a then return a.vx,a.vz,a.omega end
-    return s.speed*math.cos(s.heading),s.speed*math.sin(s.heading),0
+    local sign=s.reversing and -1 or 1
+    return sign*s.speed*math.cos(s.heading),sign*s.speed*math.sin(s.heading),0
 end
 function D.adopt(s,a)
+    s.reversing=nil s.reverseHold=0
     local along=a.vx*math.cos(s.heading)+a.vz*math.sin(s.heading)
     s.speed=max(0,along)
     s.crash=a

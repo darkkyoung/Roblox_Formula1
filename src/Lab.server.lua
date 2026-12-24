@@ -110,7 +110,7 @@ handle=function(p,cmd,i,x,z,angle,v)
     if not u then return end
     local t=now()
     if not u.ready then
-        if cmd=="begin" and finite(i) and finite(x) and tracks[i] and W.events[x] then u.pending={i,x,t,gates={}}
+        if cmd=="begin" and finite(i) and finite(x) and tracks[i] and W.available(x) then u.pending={i,x,t,gates={}}
         elseif cmd=="cancel" then u.pending=nil
         elseif cmd=="gate" and u.pending and #u.pending.gates<20 and finite(i) and finite(x) and finite(z) then
             table.insert(u.pending.gates,{i,x,z,angle==true})
@@ -129,7 +129,7 @@ handle=function(p,cmd,i,x,z,angle,v)
         local ok,msg=Career.act(u.data,cmd,i)
         if ok then u.dirty=true end
         notify(p,u,msg)
-    elseif cmd=="begin" and finite(i) and finite(x) and tracks[i] and W.events[x] then
+    elseif cmd=="begin" and finite(i) and finite(x) and tracks[i] and W.available(x) then
         leave(p,u)
         if x==7 then
             waiting[p]=true
