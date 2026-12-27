@@ -79,9 +79,15 @@ function workspace:Spherecast(p,r,dir,params)
 end
 local run={PreSimulation=event(),PostSimulation=event(),BindToRenderStep=function(self,n,i,f) self.draw=f end}
 local input={KeyboardEnabled=true,TouchEnabled=false,InputBegan=event(),InputEnded=event(),WindowFocusReleased=event(),TextBoxFocused=event()}
+function input:GetFocusedTextBox() return self.focusedTextBox end
+local cas={}
+function cas:BindActionAtPriority(name,callback,touch,priority,key)
+    assert(name=="FormulaPause" and not touch and priority==3000 and key=="O")
+    self.callback=callback
+end
 local function child(_,k) return k end
 local pack={WaitForChild=child,FindFirstChild=function() end}
-local services={RunService=run,Players={LocalPlayer={WaitForChild=child}},UserInputService=input,Lighting={},
+local services={ContextActionService=cas,RunService=run,Players={LocalPlayer={WaitForChild=child}},UserInputService=input,Lighting={},
     ReplicatedStorage={FindFirstChild=function() end,WaitForChild=function() return pack end}}
 game={GetService=function(_,k) return assert(services[k]) end}
 local testRig,session,activeLap
@@ -278,6 +284,65 @@ layout(1920,1080) layout(1366,768) layout(1024,768) layout(1440,900)
 print("PASS | stopwatch above standings, separated corner panels at four desktop sizes")
 key("X",true) key("P",true) frames()
 assert(session.practice and #session.bots==0)
+-- Full input regression. In Studio the registered CAS callback may not
+-- actually fire; UserInputService must still toggle when gameProcessed=true.
+do
+    assert(cas.callback,"CAS binding not exercised")
+    local t={UserInputType="Keyboard",KeyCode={Name="O"}}
+    local function direct(processed) input.InputBegan.call(t,processed) end
+    local function action(state) return cas.callback("FormulaPause",state,t) end
+    local function release() input.InputEnded.call(t) action("End") end
+    local function panel(name)
+        for i=#widgets,1,-1 do if widgets[i].Name==name then return widgets[i] end end
+    end
+    local function click(parent,name)
+        for _,v in ipairs(widgets) do
+            if v.Parent==panel(parent) and v.ClassName=="TextButton" and v.Text==name then
+                v.Activated.call() return
+            end
+        end
+        error("missing button "..name)
+    end
+    local function paused(expected)
+        frames()
+        assert(panel("PauseMenu").Visible==expected,"pause menu visibility")
+        assert(panel("PauseShortcut").Visible~=expected,"pause shortcut visibility")
+    end
+    direct(true) paused(true) release()
+    direct(false) paused(false) release()
+    -- Both dispatch orders, duplicate Begin/auto-repeat, and CAS-only.
+    action("Begin") direct(true) direct(true) paused(true) release()
+    direct(false) action("Begin") action("Begin") paused(false) release()
+    action("Begin") paused(true) release()
+    action("Begin") paused(false) release()
+    input.focusedTextBox={}
+    direct(true) assert(action("Begin")=="Pass") paused(false) release()
+    input.focusedTextBox=nil
+    -- Pause at speed: freeze the actual car, timing, tyre, fuel and boost.
+    key("Up",true) key("Space",true)
+    for _=1,60 do run.PreSimulation.call(1/60) end
+    assert(testRig.speed>5 and activeLap.time>0)
+    direct(true) paused(true)
+    local clock,lapTime,pose,speed,boost,wear,fuel=
+        session.elapsed,activeLap.time,testRig.root.Position,testRig.speed,testRig.s.boost,session.wear,session.fuel
+    for _=1,120 do run.PreSimulation.call(1/60) run.draw(1/60) end
+    assert(session.elapsed==clock and activeLap.time==lapTime and (testRig.root.Position-pose).Magnitude==0
+        and testRig.speed==speed and testRig.s.boost==boost and session.wear==wear and session.fuel==fuel)
+    release()
+    click("PauseMenu","RESUME") paused(false)
+    assert(session.elapsed>clock and testRig.s.gas==0 and not testRig.s.firing)
+    key("Up",false) key("Space",false)
+    click("PauseShortcut","PAUSE  [O]") paused(true)
+    direct(false) paused(false) release()
+    -- Practice is not dependent on the selected online event.
+    local original=session.mode
+    session.mode=7
+    direct(true) assert(action("Begin")=="Pass") frames()
+    assert(not panel("PauseMenu").Visible)
+    release() session.mode=original frames()
+    print("PASS | pause via processed input, CAS-only, both dispatch orders, duplicate events, textbox, HUD and frozen driving state")
+    key("X",true) key("P",true) frames()
+end
 key("W",true) key("Up",true) frames()
 assert(testRig.s.gas==1)
 key("W",false) frames()
@@ -905,7 +970,7 @@ for i=2,4 do
     local stamp=session.elapsed
     key("O",true) frames()
     assert(session.elapsed==stamp)
-    key("O",true) frames()
+    key("O",false) key("O",true) frames() key("O",false)
     assert(session.elapsed>stamp)
     key("X",true) frames()
 end

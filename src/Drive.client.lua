@@ -9,7 +9,7 @@ local Rig,Body,Hud,Race=get("Rig"),get("Body"),get("Hud"),get("Race")
 local Effects,Splits=get("ImpactFX"),get("Splits")
 local Traffic=get("Traffic")
 local W,Career=get("Weekend"),get("Career")
-local link,changeRoute,askPause
+local link,changeRoute
 local remote=game:GetService("ReplicatedStorage"):FindFirstChild("Tour")
 if not remote and players.PlayerAdded then remote=game:GetService("ReplicatedStorage"):WaitForChild("Tour",12) end
 local U=1/.28
@@ -179,10 +179,13 @@ local function stageContact(angle)
     a.progress=Race.project(c,lap,previous)
     lap.valid=false
 end
+local function canPause()
+    return a and a.mode~=7 and (phase=="race" or phase=="practice" or phase=="lights")
+end
 local function press(action,source)
     if action=="new" then start("grid") return end
     if action=="pitMenu" then options.pitMenu=not options.pitMenu return end
-    if action=="pause" and (phase=="race" or phase=="practice" or phase=="lights") and a.mode~=7 then
+    if action=="pause" and canPause() then
         options.paused=not options.paused
         held={}
         if not a.practice then link:send(options.paused and "pause" or "resume") end
@@ -278,6 +281,18 @@ changeRoute=function(id)
     hud=makeHud()
     start("grid")
 end
+-- Studio/CoreScripts may consume O as a camera shortcut, even if the
+-- ContextActionService binding succeeded. Keep both input paths active.
+-- One physical down/up cycle must toggle only once, regardless of event order.
+local pauseKeyDown=false
+local function keyboardPause()
+    if input:GetFocusedTextBox() or not canPause() then return false end
+    if not pauseKeyDown then
+        pauseKeyDown=true
+        press("pause","O")
+    end
+    return true
+end
 local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
     I="pitMenu",O="pause",Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
     E="event",Q="track",K="garage",Tab="setup",Y="fuel",N="weather",U="repair",V="reduce",J="perk",L="paint",
@@ -285,20 +300,27 @@ local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="righ
 input.InputBegan:Connect(function(t,processed)
     if t.UserInputType~=Enum.UserInputType.Keyboard then return end
     local name=t.KeyCode.Name
-    if name=="O" and not askPause then press("pause",name)
-    elseif name~="O" and not processed then press(keys[name],name) end
+    if name=="O" then keyboardPause()
+    elseif not processed then press(keys[name],name) end
 end)
 input.InputEnded:Connect(function(t)
-    if t.UserInputType==Enum.UserInputType.Keyboard then held[t.KeyCode.Name]=nil else held[t]=nil end
+    if t.UserInputType==Enum.UserInputType.Keyboard then
+        if t.KeyCode.Name=="O" then pauseKeyDown=false end
+        held[t.KeyCode.Name]=nil
+    else held[t]=nil end
 end)
-input.WindowFocusReleased:Connect(function() held={} end)
+input.WindowFocusReleased:Connect(function() held={} pauseKeyDown=false end)
 input.TextBoxFocused:Connect(function() held={} end)
--- Bind above the default camera O key. Keep direct input only as a fallback.
-askPause=pcall(function()
+-- CAS is helpful when a CoreScript handles O first, but successful
+-- registration is not proof the action will be delivered in Studio.
+pcall(function()
     local cas=game:GetService("ContextActionService")
     cas:BindActionAtPriority("FormulaPause",function(_,state)
-        if state==Enum.UserInputState.Begin then press("pause","O") end
-        return Enum.ContextActionResult.Sink
+        if state==Enum.UserInputState.Begin then
+            return keyboardPause() and Enum.ContextActionResult.Sink or Enum.ContextActionResult.Pass
+        end
+        if state==Enum.UserInputState.End then pauseKeyDown=false end
+        return Enum.ContextActionResult.Pass
     end,false,3000,Enum.KeyCode.O)
 end)
 local function flag(action)

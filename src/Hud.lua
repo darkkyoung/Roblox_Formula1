@@ -301,6 +301,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
     local pitShortcut=panel(-20,177,112,35,1,0,.32)
     local pitBtn=action(pitShortcut,0,0,112,35,touch and "PIT" or "PIT  [I]","pitMenu")
     local pauseButton=panel(0,7,100,36,touch and .5 or 1,0,.4)
+    pauseButton.Name="PauseShortcut"
     action(pauseButton,0,0,100,36,touch and "PAUSE" or "PAUSE  [O]","pause")
     local shade=box(g,0,0,0,0,"080A0F",.3,nil)
     shade.Size=UDim2.fromScale(1,1)
@@ -308,7 +309,8 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
     local pauseMenu=panel(0,0,328,225,.5,.5,.015)
     pauseMenu.ZIndex=29
     box(pauseMenu,0,0,328,4,mint)
-    label(pauseMenu,17,13,296,34,"RACE PAUSED",22,white,heavy,center)
+    pauseMenu.Name="PauseMenu"
+    local pauseTitle=label(pauseMenu,17,13,296,34,"RACE PAUSED",22,white,heavy,center)
     action(pauseMenu,17,55,294,46,"RESUME","pause",true)
     local pausedSound=action(pauseMenu,17,110,143,41,"","mute")
     local pausedLine=action(pauseMenu,168,110,143,41,"","line")
@@ -371,6 +373,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         pauseButton.Visible=(phase=="race" or phase=="practice" or phase=="lights") and a.mode~=7 and not options.paused and not test.Visible and not pit
         shade.Visible=options.paused==true
         pauseMenu.Visible=shade.Visible
+        pauseTitle.Text=a.practice and "PRACTICE PAUSED" or "RACE PAUSED"
         pitShortcut.Visible=posPanel.Visible and a.mode~=7 and not pit
         pausedSound.Text=options.mute and "MUTED" or "SOUND ON"
         pausedLine.Text=options.line and "LINE ON" or "LINE OFF"

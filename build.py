@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v2.2.2"
+NAME = "Formula-BreakwaterGP-v2.2.3"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -144,7 +144,7 @@ for path in Path('src').glob('*.lua'):
 assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
 assert len(list(parsed.findall(".//Item[@class='Part']")))>=90
 assert {"MeshData1","MeshData2","MeshData3","MeshFactory"} <= {m.findtext("Properties/string") for m in parsed.findall(".//Item[@class='ModuleScript']")}
-guide=Path('docs/18_BREAKWATER_V222.md')
+guide=Path('docs/19_BREAKWATER_V223.md')
 def archive(filename,entries):
     with zipfile.ZipFile(filename,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for name,data in entries.items():
@@ -158,7 +158,7 @@ def archive(filename,entries):
     print('PASS |',filename,filename.stat().st_size,'bytes')
 print('PASS |',place,place.stat().st_size,'bytes')
 assets={str(p):p.read_bytes() for p in (Path("assets/Formula22.blend"),Path("assets/Formula22.fbx"),Path("tools/install_meshes.lua"),Path("tools/model_formula.py"),Path("docs/Car-v22.jpg"))}
-archive(OUT/'Breakwater-Cars-v2.2.2.zip',assets)
+archive(OUT/'Breakwater-Cars-v2.2.3.zip',assets)
 archive(OUT/(NAME+'.zip'),{place.name:place.read_bytes(),guide.name:guide.read_bytes(),
         **{str(p):p.read_bytes() for p in sorted(Path("audio").glob("*.ogg"))},
         **{str(p):p.read_bytes() for p in (Path("tools/audio_ids.json"),Path("tools/bind_audio.py"))},

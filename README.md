@@ -1,3 +1,13 @@
+# PHILAMENT · Breakwater GP 2.2.3
+
+**[Studio에서 바로 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.3/dist/Formula-BreakwaterGP-v2.2.3.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.3/dist/Formula-BreakwaterGP-v2.2.3.zip) · [수정 안내](docs/19_BREAKWATER_V223.md)
+
+- O 키 일시정지: ContextActionService와 UserInputService를 동시에 수신하고 중복 입력 방지. 연습/솔로 경기에서 O 또는 PAUSE 버튼, 다시 O 또는 RESUME.
+- 차량, 타이머, 부스터, 타이어 상태 동결. 라이브 스프린트는 정지 불가.
+- 기존 주행·텍스처·트랙 리밋 유지. 실제 Studio 키 입력 검증 필요.
+
+---
+
 # PHILAMENT · Breakwater GP 2.2.2
 
 **[Studio에서 바로 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.2/dist/Formula-BreakwaterGP-v2.2.2.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.2/dist/Formula-BreakwaterGP-v2.2.2.zip) · [수정 안내](docs/18_BREAKWATER_V222.md)
