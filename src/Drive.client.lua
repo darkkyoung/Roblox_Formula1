@@ -364,7 +364,9 @@ local function simulate(dt)
     if not rig.grounded then recover() end
     local pos=rig.root.Position/U
     local prior,gate,personal=lap.lap,lap.index,lap.best
-    local valid,crossedAt=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,rig.road and (rig.s.offroad or 0)<.5)
+    lap.trackContact=surfaceField:withinLimits(pos.X,pos.Z,rig.s.heading,rig.wheels,rig.s.delta)
+        or W.pitTrackContact(a,lap,pos,rig.s)
+    local valid,crossedAt=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,lap.trackContact)
     if crossedAt then
         if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid)) end
         Splits.advance(lap.sectors,gate,crossedAt,valid or (lap.lap==prior and lap.valid),a.bestSectors)
@@ -552,14 +554,16 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif missed then status=mobile and "MISSED GATE   /   RESET" or "MISSED GATE   /   PRESS R"
         elseif rig.s.wall>0 then status="WALL CONTACT"
         elseif rig.s.impact and rig.s.impact.kind=="car" and rig.s.impact.age<.32 then status="CAR CONTACT"
-        elseif not rig.road or (rig.s.offroad or 0)>=.5 then status="OFF TRACK"
+        elseif lap.trackContact==false then status="TRACK LIMITS   /   INVALID"
+        elseif not lap.valid then status="INVALID LAP"
+        elseif not rig.road or (rig.s.offroad or 0)>0 then status="RUNOFF   /   GRIP REDUCED"
         elseif (phase=="race" or phase=="practice") and a.mode~=7 and lap.lap<a.laps and a.servicedLap~=lap.lap
             and a.progress%c.length>c.length-230 then status="PIT ENTRY   •   AUTO SERVICE"
         elseif a.wear>=.8 then status="TYRES WORN   •   PIT"
         elseif a.rules and a.fuel<=.4 then status=lap.lap<a.laps and "LOW FUEL    /    BOX THIS LAP" or "LOW FUEL"
         elseif a.draft then status="SLIPSTREAM"
         elseif rig.s.firing then status="BOOST"
-        elseif not lap.valid then status="INVALID LAP" end
+        end
         hud:update(rig,lap,{x=cf.Position.X/U,z=cf.Position.Z/U},status,a,phase,count,options)
     end
 end)

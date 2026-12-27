@@ -51,17 +51,21 @@ local count=0
 local function tuple(...) return {...} end
 Content={fromObject=function(i) return i end}
 Vector2={new=tuple}
-buffer={create=function(n) return {n=n} end,writeu8=function(t,i,c)
+buffer={create=function(n) return {n=n,min=255,max=0} end,writeu8=function(t,i,c)
     assert(i>=0 and i<t.n and c>=0 and c<256 and c==math.floor(c))
+    if i%4~=3 then t.min=math.min(t.min,c) t.max=math.max(t.max,c) end
     count=count+1
 end}
 Random={new=function() return {NextNumber=function() return math.random()*2-1 end} end}
-local assets={CreateEditableImage=function() return {WritePixelsBuffer=function() end} end}
+local assets={CreateEditableImage=function() return {WritePixelsBuffer=function(self,_,_,data) self.min=data.min self.max=data.max end} end}
 game={GetService=function() return assets end}
 warn=error
 local F=dofile("src/Finishes.lua")
 local maps=F.new()
 assert(count==128*128*4*5 and maps.Sea and maps.Turf and maps.Road and maps.Weave and maps.Slick)
+assert(maps.Weave.min>=20 and maps.Weave.max<=55,"carbon map must be dark")
+assert(maps.Slick.min>=15 and maps.Slick.max<=35,"slick map must be dark")
+print("PASS | dark baked RGB ranges",maps.Weave.min,maps.Weave.max,maps.Slick.min,maps.Slick.max)
 local textures={}
 Instance={new=function(k) assert(k=="Texture") local t={} textures[#textures+1]=t return t end}
 Enum={NormalId={Top="Top",Right="Right",Left="Left"}}

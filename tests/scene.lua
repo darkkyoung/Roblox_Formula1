@@ -342,6 +342,7 @@ director.prepare(track)
 key("X",true) key("B",true) key("T",true) key("T",true) key("Up",true)
 assert(session.hard and not session.pro)
 local refills=0
+local limitsExcursion=false
 for i=1,60*300 do
     local distance=session.progress
     local goal=track.sample(distance+math.max(10,r.speed*.29))
@@ -351,7 +352,18 @@ for i=1,60*300 do
     key("Right",delta>.009) key("Left",delta<-.009)
     key("Down",r.speed>director.limit(track,distance+3)*.965)
     key("Space",distance%track.length<450)
-    workspace.surface=(refills==0 and distance>25 and distance<45) and "Grass" or "Asphalt"
+    -- At the open start straight, move the car all the way outside the line
+    -- for one step, then restore its pose. Surface colour alone is not a violation.
+    if refills==0 and not limitsExcursion and distance>25 and distance<45 then
+        local saved=r.root.CFrame
+        local p=saved.Position
+        local outside=Vector3.new(p.X,p.Y,10/.28)
+        r.root.CFrame=CFrame.lookAt(outside,outside+xx)
+        run.PreSimulation.call(1/60)
+        assert(not activeLap.valid and activeLap.trackContact==false)
+        r.root.CFrame=saved
+        limitsExcursion=true
+    end
     run.PreSimulation.call(1/60)
     if i%120==0 then run.draw(1/30) end
     if #session.records>refills then

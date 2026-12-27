@@ -5,11 +5,12 @@ local function texel(kind,x,y,rand)
     if kind=="Weave" then
         local u,v=(x+y)%16,(x-y)%16
         local t=(u<8)==(v<8) and u%8 or v%8
-        local w=math.floor(187+55*math.sin(t*.449)+9*noise)
-        return w,w,w,255
+        -- Texture pixels are actual colour, not a reliable multiplier of Part.Color.
+        local w=math.floor(35+8*math.sin(t*.449)+3*noise)
+        return w,w+2,w+5,255
     elseif kind=="Slick" then
-        local v=math.floor(225+noise*14+8*math.cos(y*.785398))
-        return v,v,v,255
+        local v=math.floor(24+noise*4+2*math.cos(y*.785398))
+        return v,v+1,v+2,255
     elseif kind=="Road" then
         local stripe=math.sin(x*math.pi/64)*math.sin(x*math.pi/8)
         local value=math.floor(58+noise*38+stripe*8)

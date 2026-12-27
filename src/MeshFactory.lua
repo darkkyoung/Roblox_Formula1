@@ -7,6 +7,15 @@ local function vector(t,scale) return V(t[1]*scale,t[2]*scale,t[3]*scale) end
 local function pose(x,y,z) return CF(x*U,y*U,z*U) end
 local base={Paint="F33819",Trim="511723",Accent="FFF7E7",Carbon="15181E",Alloy="8796A5",
     Visor="153044",Helmet="FFFFFF",Light="FF3512",TireF="111317",TireR="111317",RimF="747F8A",RimR="747F8A"}
+local function finish(p,name,surfaces)
+    if name~="Carbon" and not name:match("^Tire") then return end
+    p.Color=Color3.fromHex(base[name])
+    -- Clear an imported/stale map first. If an editable image fails, the
+    -- native dark material remains rather than showing a bright texture.
+    pcall(function() p.TextureID="" end)
+    local tex=surfaces and surfaces[name=="Carbon" and "Weave" or "Slick"]
+    if tex then pcall(function() p.TextureContent=tex end) end
+end
 function M.new(pack,surfaces)
     local data={}
     for i=1,3 do for _,g in ipairs(require(pack:WaitForChild("MeshData"..i))) do data[#data+1]=g end end
@@ -69,10 +78,7 @@ function M.new(pack,surfaces)
                 g.name=="Light" and Enum.Material.Neon or Enum.Material.SmoothPlastic
             p.Color=Color3.fromHex(base[g.name])
             p.Reflectance=(g.name=="Paint" or g.name=="Trim") and .07 or g.name=="Visor" and .18 or 0
-            if surfaces and (g.name=="Carbon" or g.name:match("^Tire")) then
-                local tex=surfaces[g.name=="Carbon" and "Weave" or "Slick"]
-                if tex then pcall(function() p.TextureContent=tex end) end
-            end
+            finish(p,g.name,surfaces)
             templates[g.name]=p loading=nil
         end
     end)
@@ -89,10 +95,10 @@ function M.new(pack,surfaces)
     return {
         -- Retain compact content for references shared by all cars.
         live=live,templates=templates,modes=modes,
-        applySurfaces=function(self,surfaces)
+        applySurfaces=function(self,maps)
+            surfaces=maps
             for _,name in ipairs({"Carbon","TireF","TireR"}) do
-                local tex=surfaces[name=="Carbon" and "Weave" or "Slick"]
-                if tex then pcall(function() templates[name].TextureContent=tex end) end
+                finish(templates[name],name,maps)
             end
         end,
         build=function(self,scene,d,spec)
@@ -109,6 +115,7 @@ function M.new(pack,surfaces)
             local paint,trim,light
             local function clone(g,parent,wheel)
                 local p=templates[g.name]:Clone()
+                finish(p,g.name,surfaces)
                 p.CFrame=CF(vector(g.center,U)-(wheel and V(0,0,0) or V(0,d.height*U,0)))
                 if g.name=="Paint" then p.Color=Color3.fromHex(team.color) paint=p end
                 if g.name=="Trim" then p.Color=Color3.fromHex(team.trim) trim=p end

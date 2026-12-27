@@ -105,19 +105,18 @@ for i=1,count do C.gates[i]=C.sample(C.length*i/count) end
 function C.new()
     return {gateCount=#C.gates,index=1,lap=1,time=0,running=false,best=nil,last=nil,valid=true,split=0}
 end
-function C.advance(state,dt,x0,z0,x1,z1,onRoad)
+function C.advance(state,dt,x0,z0,x1,z1,onTrack)
     if not state.running then return false end
     state.time=state.time+dt
     local p=C.gates[state.index]
     local before=(x0-p.x)*p.dx+(z0-p.z)*p.dz
     local after=(x1-p.x)*p.dx+(z1-p.z)*p.dz
-    if not onRoad then state.valid=false end
+    if not onTrack then state.valid=false end
     if before>=0 or after<0 then return false end
     local t=-before/(after-before)
     local across=(z0+(z1-z0)*t-p.z)*p.dx-(x0+(x1-x0)*t-p.x)*p.dz
     if math.abs(across)>14 then return false end
-    local pit=p.x>=-128 and p.x<=70 and math.abs(p.z)<.01 and across>=8 and across<=13.6
-    if (math.abs(across)>C.width/2+1.35 and not pit) or not onRoad then state.valid=false end
+    -- Sporting validity comes from tyre contact, not the gate centre offset.
     local remaining=dt*(1-t)
     local crossedAt=state.time-remaining
     if state.index<#C.gates then

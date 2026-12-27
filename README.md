@@ -1,3 +1,13 @@
+# PHILAMENT · Breakwater GP 2.2.2
+
+**[Studio에서 바로 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.2/dist/Formula-BreakwaterGP-v2.2.2.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.2/dist/Formula-BreakwaterGP-v2.2.2.zip) · [수정 안내](docs/18_BREAKWATER_V222.md)
+
+- 검은 카본/타이어 텍스처 원본 RGB 수정. 기존 12개 메시 유지.
+- 흰 선까지 유효, 네 바퀴의 접촉면이 모두 벗어나야 랩 무효. 잔디 감속은 별도로 유지.
+- 자동 피트 경로, 기존 주행 물리와 부스터 충전 유지. 실제 Studio 렌더 확인 필요.
+
+---
+
 # PHILAMENT · Breakwater GP 2.2.1
 
 **[Studio에서 바로 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.1/dist/Formula-BreakwaterGP-v2.2.1.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.1/dist/Formula-BreakwaterGP-v2.2.1.zip) · [설정 및 업데이트 안내](docs/17_BREAKWATER_V221.md)

@@ -83,8 +83,17 @@ function W.conditions(a,c,s,dt,travel)
         a.damage=min(1,a.damage+s.impact.strength*(a.profile.perk==3 and .115 or .195))
     end
 end
+local function canEnter(a,lap)
+    return not a.drill and (a.rules or a.practice) and a.mode~=7 and not a.pitRun and
+        a.servicedLap~=lap.lap and (a.practice or lap.lap<a.laps) and lap.index>=lap.gateCount-4
+end
+function W.pitTrackContact(a,lap,p,s)
+    -- The marked entry is legal before the automatic service takes over.
+    return a.pitRun~=nil or (canEnter(a,lap) and p.X>=-135 and p.X<=-90 and
+        p.Z>=7.5 and p.Z<=13.85 and math.cos(s.heading)>=.65 and not s.reversing)
+end
 function W.enter(a,lap,p,s)
-    if a.drill or not (a.rules or a.practice) or a.mode==7 or a.pitRun or a.servicedLap==lap.lap or (not a.practice and lap.lap>=a.laps) then return false end
+    if not canEnter(a,lap) then return false end
     -- Capture only once the car's centre is fully in the marked entry lane.
     -- The upstream divider begins at -86m; the autopilot aligns before it.
     if lap.index<lap.gateCount-4 or p.X< -125 or p.X> -90 or p.Z<10.0 or p.Z>13.0 or math.cos(s.heading)<.65 or s.reversing then return false end
