@@ -7,7 +7,7 @@ from pathlib import Path
 P=Path.cwd(); (P/'assets').mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 G=defaultdict(lambda: [[],[]])
-colors={'Paint':(.72,.038,.018),'Trim':(.12,.018,.025),'Accent':(.94,.88,.71),'Carbon':(.018,.025,.034),'Alloy':(.28,.33,.39),'Visor':(.018,.09,.14),'Helmet':(.90,.85,.74),'Light':(.65,.012,.008),'TireF':(.014,.016,.019),'TireR':(.014,.016,.019),'RimF':(.18,.22,.27),'RimR':(.18,.22,.27)}
+colors={'Paint':(.84,.048,.009),'Trim':(.12,.018,.025),'Accent':(.94,.88,.71),'Carbon':(.009,.013,.019),'Alloy':(.28,.33,.39),'Visor':(.018,.09,.14),'Helmet':(.90,.85,.74),'Light':(.65,.012,.008),'TireF':(.006,.007,.010),'TireR':(.006,.007,.010),'RimF':(.083,.096,.118),'RimR':(.083,.096,.118)}
 def add(g,v,f):
     a,b=G[g]; n=len(a); a.extend(v); b.extend(tuple(n+i for i in face) for face in f)
 def rings(g,rr,cap=True):
@@ -50,7 +50,7 @@ loft('Paint',[(-2.74,0,.18,.29,.075),(-2.62,0,.18,.34,.104),(-2.25,0,.20,.38,.12
 loft('Accent',[(-2.65,0,.321,.344,.031),(-2.25,0,.365,.385,.04),(-1.76,0,.443,.465,.057),(-1.19,0,.534,.555,.075),(-.84,0,.59,.615,.085)],10)
 loft('Carbon',[(-1.43,0,.086,.135,.39),(-1.00,0,.075,.147,.83),(-.58,0,.075,.147,.91),(.53,0,.075,.147,.92),(1.12,0,.075,.155,.87),(1.66,0,.10,.23,.50),(2.05,0,.19,.24,.39)],20,.25)
 for s in (-1,1):
-    loft('Paint',[(-.88,s*.54,.32,.53,.24),(-.73,s*.56,.24,.61,.32),(-.30,s*.57,.20,.63,.327),(.25,s*.56,.19,.57,.33),(.75,s*.48,.19,.44,.24),(1.26,s*.35,.23,.35,.105)],20,.53)
+    loft('Paint',[(-.88,s*.54,.32,.53,.24),(-.73,s*.56,.24,.61,.32),(-.30,s*.57,.20,.63,.327),(.10,s*.55,.17,.62,.336),(.40,s*.52,.16,.59,.318),(.69,s*.465,.155,.506,.269),(.95,s*.393,.17,.416,.203),(1.26,s*.316,.19,.35,.105)],20,.53)
     loft('Trim',[(-.77,s*.56,.235,.34,.25),(-.2,s*.58,.162,.30,.29),(.43,s*.53,.155,.29,.26),(1.13,s*.39,.19,.29,.12)],16,.6)
     oval('Carbon',(s*.55,.427,-.884),.228,.095,.034)
     tube('Accent',[(s*.84,.49,-.66),(s*.878,.49,-.35),(s*.879,.435,.18),(s*.78,.355,.68),(s*.57,.286,1.10)],.018,8)
@@ -61,16 +61,16 @@ for s in (-1,1):
         for o in (-.30,.30): tube('Carbon',[(s*.20,y,z+o),(s*.79,.35,z)],.024)
       tube('Alloy',[(s*.22,.49,z+.14),(s*.76,.25,z)],.017)
     plate('Paint',s*.965,[(.10,-2.83),(.12,-2.31),(.22,-2.31),(.33,-2.44),(.30,-2.68),(.17,-2.84)],.06)
-    plate('Paint',s*.68,[(.66,1.65),(.67,2.13),(.84,2.21),(1.07,2.2),(1.075,1.73),(.91,1.64)],.045)
+    plate('Carbon',s*.68,[(.66,1.65),(.67,2.13),(.84,2.21),(1.07,2.2),(1.075,1.73),(.91,1.64)],.045)
     tube('Carbon',[(s*.13,.33,1.66),(s*.18,.69,1.85), (s*.18,.84,1.9)],.036)
 foil('Carbon',[(x,y,-2.62+abs(x)*.12,.48-abs(x)*.06,.055,-.18) for x,y in [(-.99,.13),(-.75,.11),(-.39,.105),(0,.12),(.39,.105),(.75,.11),(.99,.13)]])
 for s in (-1,1):
     foil('Paint',[(s*x,.19+x*.045,-2.45+x*.075,.29,.047,-.34) for x in (.17,.42,.72,.96)])
     foil('Trim',[(s*x,.265+x*.04,-2.36+x*.065,.14,.035,-.42) for x in (.28,.56,.79,.94)])
 foil('Carbon',[(x,.66,1.99,.27,.053,-.24) for x in (-.68,-.35,0,.35,.68)])
-foil('Trim',[(x,.89,1.87,.49,.083,-.21) for x in (-.68,-.35,0,.35,.68)])
-foil('Paint',[(x,1.035,2.06,.29,.068,-.31) for x in (-.68,-.35,0,.35,.68)])
-foil('Accent',[(x,1.08,2.174,.066,.023,-.31) for x in (-.68,-.35,0,.35,.68)])
+foil('Carbon',[(x,.89,1.87,.49,.083,-.21) for x in (-.68,-.35,0,.35,.68)])
+foil('Carbon',[(x,1.035,2.06,.29,.068,-.31) for x in (-.68,-.35,0,.35,.68)])
+foil('Carbon',[(x,1.08,2.174,.066,.023,-.31) for x in (-.68,-.35,0,.35,.68)])
 oval('Carbon',(0,.598,-.22),.277,.071,.44)
 oval('Helmet',(0,.792,-.24),.177,.173,.177)
 oval('Visor',(0,.818,-.363),.152,.061,.066)
@@ -78,9 +78,62 @@ tube('Carbon',[(0,.55,-.77),(0,.87,-.67)],.033)
 tube('Carbon',[(-.32,.62,.23),(-.33,.79,.11),(-.31,.886,-.17),(-.27,.9,-.49),(-.17,.902,-.637),(0,.90,-.69),(.17,.902,-.637),(.27,.9,-.49),(.31,.886,-.17),(.33,.79,.11),(.32,.62,.23)],.037,12)
 loft('Paint',[(.16,0,.57,.70,.24),(.25,0,.55,1.065,.17),(.43,0,.53,1.04,.17),(.78,0,.47,.88,.125),(1.23,0,.40,.67,.095),(1.80,0,.30,.425,.07)],20,.68)
 oval('Carbon',(0,.968,.226),.12,.066,.025)
-loft('Accent',[(.40,0,1.017,1.049,.036),(.78,0,.857,.884,.027),(1.23,0,.65,.676,.02),(1.78,0,.404,.429,.018)],8)
-oval('Light',(0,.332,2.025),.075,.06,.028)
-for s in (-1,1): oval('Light',(s*.68,.795,2.202),.021,.07,.014)
+# Ivory spine follows the summit of the intake and engine cover.
+loft('Accent',[(.26,0,1.046,1.071,.054),(.43,0,1.017,1.047,.060),(.78,0,.852,.887,.062),(1.23,0,.643,.68,.056),(1.78,0,.395,.445,.037)],12,.55)
+for side in (-1,1):
+    # Rear diffuser fences and upper wishbone pullrod.
+    for x in (.12,.29,.43):
+        plate('Carbon',side*x,[(.081,1.54),(.071,2.10),(.228,2.10),(.192,1.65)],.022)
+    tube('Carbon',[(side*.19,.31,1.96),(side*.19,.67,2.03),(side*.36,.84,1.97)],.026)
+    tube('Alloy',[(side*.15,.42,1.87),(side*.61,.34,1.5)],.019)
+    # Contrasting sculpted sidepod shoulder blades and aerodynamic gills.
+    loft('Accent',[(.05,side*.72,.597,.616,.033),(.34,side*.712,.55,.575,.045),(.62,side*.63,.48,.51,.034),(.93,side*.52,.376,.402,.014)],8)
+    for j in range(5):
+        y=.628-j*.005
+        tube('Trim',[(side*.375,y,-.25+j*.064),(side*.616,y+.004,-.19+j*.064)],.012,6)
+    tube('Carbon',[(side*.39,.19,1.08),(side*.80,.18,.64),(side*.874,.16,-.57)],.022)
+# Raised roll camera and orange visor band.
+tube('Carbon',[(0,1.025,.33),(0,1.161,.33)],.021)
+tube('Carbon',[(-.165,1.165,.33),(.165,1.165,.33)],.028,12)
+oval('Paint',(0,.913,-.241),.136,.06,.143)
+# Closed trailing lip, with a raised italic P insignia.
+plate('Carbon',0,[(.923,2.078),(.938,2.205),(1.026,2.205),(1.052,2.07)],1.338)
+def emblem(xys,z):
+    n=len(xys)
+    add('Accent',[(x,y,z+d) for d in (0,.005) for x,y in xys],
+        [tuple(range(n-1,-1,-1)),tuple(range(n,n*2))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)])
+emblem([(-.09,.941),(-.043,1.023),(-.001,1.023),(-.048,.941)],2.209)
+emblem([(-.034,1.023),(.091,1.023),(.074,1.001),(-.04,1.001)],2.209)
+emblem([(.091,1.023),(.058,.975),(.018,.975),(.05,1.023)],2.209)
+emblem([(-.017,.975),(.058,.975),(.071,.994),(-.006,.994)],2.209)
+# White screen-printed lettering, geometry instead of a separate uploaded decal.
+strokes = {
+ 'P':[(0,0,0,5),(0,5,3,5),(3,5,3,2.6),(0,2.6,3,2.6)],
+ 'H':[(0,0,0,5),(3,0,3,5),(0,2.5,3,2.5)],
+ 'I':[(1.5,0,1.5,5)],
+ 'L':[(0,0,0,5),(0,0,3,0)],
+ 'A':[(0,0,1.5,5),(1.5,5,3,0),(.6,1.8,2.4,1.8)],
+ 'M':[(0,0,0,5),(0,5,1.5,2),(1.5,2,3,5),(3,5,3,0)],
+ 'E':[(0,0,0,5),(0,5,3,5),(0,2.5,2.4,2.5),(0,0,3,0)],
+ 'N':[(0,0,0,5),(0,5,3,0),(3,0,3,5)],
+ 'T':[(0,5,3,5),(1.5,5,1.5,0)]
+}
+for side in [-1,1]:
+    for j,letter in enumerate("PHILAMENT"):
+        for k,(x,y,u,v) in enumerate(strokes[letter]):
+            def ink(a,b):
+                dx=(j*4.6+a-19.9)*.0074
+                z=.368-b*.011-side*dx*.34
+                h=.625-(z-.1)*.104+.00035*k
+                return (side*.50+dx,h,z)
+            angle=math.atan2(v-y,u-x)
+            ax,ay=.31*math.cos(angle),.31*math.sin(angle)
+            add('Accent',[ink(x-ax+ay,y-ay-ax),ink(u+ax+ay,v+ay-ax),ink(u+ax-ay,v+ay+ax),ink(x-ax-ay,y-ay+ax)],[(0,1,2,3)])
+# Matrix rain light housing and fifteen separate lenses.
+plate('Carbon',0,[(.19,1.98),(.19,2.114),(.404,2.114),(.404,1.98)],.145)
+for x in (-.038,0,.038):
+    for i in range(5):
+        tube('Light',[(x,.23+.034*i,2.106),(x,.23+.034*i,2.121)],.013,8)
 for suffix,w in [('F',.316),('R',.389)]:
     h=w/2; n=36
     def lathe(g,profile):
@@ -104,9 +157,14 @@ for k,c in colors.items():
 groups=[]; meshes=[]
 for k,(v,f) in G.items():
     mesh=bpy.data.meshes.new(k);mesh.from_pydata([blendervec(p) for p in v],[],f);mesh.update()
-    bm=bmesh.new();bm.from_mesh(mesh);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(mesh);bm.free()
+    bm=bmesh.new();bm.from_mesh(mesh);bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.00001);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(mesh);bm.free()
     for p in mesh.polygons:p.use_smooth=True
     mesh.update();mesh.calc_loop_triangles()
+    # Planar UVs for carbon weave and tire surface grain.
+    uv=mesh.uv_layers.new(name="UVMap")
+    for loop in mesh.loops:
+        u,v,w=mesh.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv=(u+v*.34,w+v*.72)
     # Mesh vertices centered on bounding box for MeshPart creation, full millimeter precision.
     pos=[(p.co.x,p.co.z,-p.co.y) for p in mesh.vertices]
     lo=[min(p[i] for p in pos) for i in range(3)];hi=[max(p[i] for p in pos) for i in range(3)]
@@ -114,7 +172,10 @@ for k,(v,f) in G.items():
     normals=[(p.normal.x,p.normal.z,-p.normal.y) for p in mesh.vertices]
     vertices=[round((p[i]-ctr[i])*1000) for p in pos for i in range(3)]
     norms=[round(v*1000) for p in normals for v in p]
-    tris=[i+1 for tri in mesh.loop_triangles for i in tri.vertices]
+    def valid(tri):
+        a,b,c=[Vector(vertices[3*i:3*i+3]) for i in tri.vertices]
+        return (b-a).cross(c-a).length_squared>0
+    tris=[i+1 for tri in mesh.loop_triangles if valid(tri) for i in tri.vertices]
     def lua(v):return '{'+','.join(f'{x:.6g}' for x in v)+'}'
     groups.append('{name="'+k+'",center='+lua(ctr)+',size='+lua(dims)+',v='+lua(vertices)+',n='+lua(norms)+',t='+lua(tris)+'}')
     obj=bpy.data.objects.new(k,mesh);bpy.context.collection.objects.link(obj);obj.data.materials.append(mats[k]);meshes.append(obj)
@@ -124,17 +185,17 @@ for k,(v,f) in G.items():
         du=obj.copy();du.data=obj.data;bpy.context.collection.objects.link(du);du.name=k+'_RHS';du.location=blendervec((.80,.35,z))
 # Store groups each in bounded-size modules.
 chunks=[[],[],[]]
-for i,g in enumerate(groups):chunks[i%3].append(g)
+for g in sorted(groups,key=len,reverse=True):min(chunks,key=lambda a:sum(map(len,a))).append(g)
 for i,v in enumerate(chunks):(P/'src'/f'MeshData{i+1}.lua').write_text('return {\n'+',\n'.join(v)+'\n}\n')
 bpy.ops.object.select_all(action='SELECT')
-bpy.ops.export_scene.fbx(filepath=str(P/'assets/Formula21.fbx'),use_selection=True,apply_unit_scale=True,add_leaf_bones=False,axis_forward='-Z',axis_up='Y')
-bpy.ops.wm.save_as_mainfile(filepath=str(P/'assets/Formula21.blend'),compress=True)
+bpy.ops.export_scene.fbx(filepath=str(P/'assets/Formula22.fbx'),use_selection=True,apply_unit_scale=True,add_leaf_bones=False,axis_forward='-Z',axis_up='Y')
+bpy.ops.wm.save_as_mainfile(filepath=str(P/'assets/Formula22.blend'),compress=True)
 # Offline product render, not an in-game screenshot.
 bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.004));bpy.context.object.name='Studio floor'
 mat=bpy.data.materials.new('Ground');mat.diffuse_color=(.045,.054,.065,1);bpy.context.object.data.materials.append(mat)
 world=bpy.data.worlds.new('Studio');bpy.context.scene.world=world;world.use_nodes=True;world.node_tree.nodes['Background'].inputs[0].default_value=(.18,.22,.29,1);world.node_tree.nodes['Background'].inputs[1].default_value=.6
 def aim(obj,target):obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
-for loc,en,size in [((2,3,6),1700,5),((-4,-1,3.5),1400,4),((1,-4,4),2100,3)]:
+for loc,en,size in [((2,3,6),720,5),((-4,-1,3.5),550,4),((1,-4,4),700,3)]:
     bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.data.energy=en;o.data.shape='DISK';o.data.size=size;aim(o,(0,0,.3))
-bpy.ops.object.camera_add(location=(6.4,8.6,4.5));cam=bpy.context.object;aim(cam,(0,0,.38));cam.data.type='ORTHO';cam.data.ortho_scale=6.5
-sc=bpy.context.scene;sc.camera=cam;sc.render.engine='CYCLES';sc.cycles.samples=32;sc.cycles.use_denoising=False;sc.render.resolution_x=1200;sc.render.resolution_y=750;sc.render.resolution_percentage=100;sc.render.image_settings.file_format='JPEG';sc.render.filepath=str(P/'docs/Car-v21.jpg');bpy.ops.render.render(write_still=True)
+bpy.ops.object.camera_add(location=(5.4,-9.5,3.8));cam=bpy.context.object;aim(cam,(0,0,.38));cam.data.type='ORTHO';cam.data.ortho_scale=6.5
+sc=bpy.context.scene;sc.camera=cam;sc.render.engine='CYCLES';sc.cycles.samples=48;sc.cycles.use_denoising=False;sc.render.resolution_x=1200;sc.render.resolution_y=750;sc.render.resolution_percentage=100;sc.render.image_settings.file_format='JPEG';sc.render.filepath=str(P/'docs/Car-v22.jpg');bpy.ops.render.render(write_still=True)

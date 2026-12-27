@@ -1,3 +1,21 @@
+# PHILAMENT · Breakwater GP 2.2.0
+
+**[바로 시승하기 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.0/dist/Formula-BreakwaterGP-v2.2.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.0/dist/Formula-BreakwaterGP-v2.2.0.zip) · [Blender 및 FBX 차량](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.0/dist/Breakwater-Cars-v2.2.0.zip) · [실행 및 메시 설정](docs/16_BREAKWATER_V22.md)
+
+Studio에서 RBXLX를 열고 F5를 누른다. Enter로 그랑프리, P로 연습을 시작한다. 기본 코스의 첫 번째 우회전에서 항구를 볼 수 있다.
+
+![항구 턴과 좌상단 스톱워치, 순위표 및 우상단 계기판 미리보기](docs/Harbor-v22.jpg)
+
+*실제 게임 지형과 카메라, HUD 배치를 이용한 Blender 시각화. 차량 위치와 계기 수치는 예시이며 Studio 실기 화면과 차이가 있다.*
+
+- 좌측 상단의 스톱워치와 세 섹터 아래에 순위표를 배치했다. 속도와 부스트, 연료는 오른쪽 상단에 모았다.
+- [신형 차체 렌더](docs/Car-v22.jpg) · 검은 리어윙, 아이보리 중앙선, 측면 레터링과 15구 후미등을 적용했다.
+- 2.1 RC1의 주행과 충돌, 코스 경로, 타이어와 피트 규칙을 유지했다. 기본 추적 카메라 구도와 서킷의 외관, 조명과 재질을 변경했다.
+
+시승 빌드다. Studio 실기와 공개 서버에서의 권한별 동작은 아직 검증하지 않았다. 메뉴에 MESH FALLBACK이 표시되면 위 메시 설정 안내를 확인한다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.1 RC1
 
 **[전체 게임 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.1.0-rc1/dist/Formula-BreakwaterGP-v2.1.0-rc1.zip)** · [Studio 장소](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.1.0-rc1/dist/Formula-BreakwaterGP-v2.1.0-rc1.rbxlx) · [Blender/FBX 차량](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.1.0-rc1/dist/Breakwater-Cars-v2.1.0-rc1.zip) · [조작법 및 메시 설정](docs/15_BREAKWATER_V21.md)

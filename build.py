@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v2.1.0-rc1"
+NAME = "Formula-BreakwaterGP-v2.2.0"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -17,7 +17,7 @@ subprocess.run([lua, 'tests/race.lua'], check=True)
 subprocess.run([lua, 'tests/line.lua'], check=True)
 subprocess.run([lua, 'tests/telemetry.lua'], check=True)
 subprocess.run([lua, 'tests/contacts.lua'], check=True)
-for suite in ('weekend','server','audio','regress21'):
+for suite in ('weekend','server','audio','regress21','presentation22'):
     subprocess.run([lua, f'tests/{suite}.lua'], check=True)
 # Replay against the preserved release rather than a second copy of its speed math.
 baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.6.1.rbxlx')
@@ -144,11 +144,11 @@ for path in Path('src').glob('*.lua'):
 assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
 assert len(list(parsed.findall(".//Item[@class='Part']")))>=90
 assert {"MeshData1","MeshData2","MeshData3","MeshFactory"} <= {m.findtext("Properties/string") for m in parsed.findall(".//Item[@class='ModuleScript']")}
-guide=Path('docs/15_BREAKWATER_V21.md')
+guide=Path('docs/16_BREAKWATER_V22.md')
 def archive(filename,entries):
     with zipfile.ZipFile(filename,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for name,data in entries.items():
-            info=zipfile.ZipInfo(name,date_time=(2026,12,24,0,0,0))
+            info=zipfile.ZipInfo(name,date_time=(2026,12,28,0,0,0))
             info.compress_type=zipfile.ZIP_DEFLATED
             z.writestr(info,data)
     with zipfile.ZipFile(filename) as z:
@@ -157,9 +157,9 @@ def archive(filename,entries):
             assert z.read(name)==data
     print('PASS |',filename,filename.stat().st_size,'bytes')
 print('PASS |',place,place.stat().st_size,'bytes')
-assets={str(p):p.read_bytes() for p in (Path("assets/Formula21.blend"),Path("assets/Formula21.fbx"),Path("tools/install_meshes.lua"),Path("tools/model_formula.py"),Path("docs/Car-v21.jpg"))}
-archive(OUT/'Breakwater-Cars-v2.1.0-rc1.zip',assets)
+assets={str(p):p.read_bytes() for p in (Path("assets/Formula22.blend"),Path("assets/Formula22.fbx"),Path("tools/install_meshes.lua"),Path("tools/model_formula.py"),Path("docs/Car-v22.jpg"))}
+archive(OUT/'Breakwater-Cars-v2.2.0.zip',assets)
 archive(OUT/(NAME+'.zip'),{place.name:place.read_bytes(),guide.name:guide.read_bytes(),
-        **{str(p):p.read_bytes() for p in Path("audio").glob("*.ogg")},
+        **{str(p):p.read_bytes() for p in sorted(Path("audio").glob("*.ogg"))},
         **{str(p):p.read_bytes() for p in (Path("tools/audio_ids.json"),Path("tools/bind_audio.py"))},
         **assets})

@@ -5,9 +5,9 @@ local U=1/.28
 local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
 local function vector(t,scale) return V(t[1]*scale,t[2]*scale,t[3]*scale) end
 local function pose(x,y,z) return CF(x*U,y*U,z*U) end
-local base={Paint="F33819",Trim="511723",Accent="FFF7E7",Carbon="171D25",Alloy="8796A5",
-    Visor="153044",Helmet="FFFFFF",Light="681C1B",TireF="1A1C21",TireR="1A1C21",RimF="747F8A",RimR="747F8A"}
-function M.new(pack)
+local base={Paint="F33819",Trim="511723",Accent="FFF7E7",Carbon="15181E",Alloy="8796A5",
+    Visor="153044",Helmet="FFFFFF",Light="FF3512",TireF="111317",TireR="111317",RimF="747F8A",RimR="747F8A"}
+function M.new(pack,surfaces)
     local data={}
     for i=1,3 do for _,g in ipairs(require(pack:WaitForChild("MeshData"..i))) do data[#data+1]=g end end
     local storage=game:GetService("ReplicatedStorage")
@@ -20,10 +20,14 @@ function M.new(pack)
             if p then assert(p:IsA("MeshPart")) p=p:Clone()
             else
                 local mesh=assert(assets:CreateEditableMesh(),"EditableMesh unavailable")
-                local vv,nn={},{}
+                local vv,nn,uv={},{},{}
                 for i=1,#g.v,3 do
                     local j=(i+2)/3
                     vv[j]=mesh:AddVertex(V(g.v[i],g.v[i+1],g.v[i+2])*(U/1000))
+                    local x,y,z=(g.v[i]/1000+g.center[1]),(g.v[i+1]/1000+g.center[2]),(g.v[i+2]/1000+g.center[3])
+                    if g.name=="Carbon" or g.name:match("^Tire") then
+                        uv[j]=mesh:AddUV(Vector2.new(x-z*.34,y-z*.72))
+                    end
                     local n=V(g.n[i],g.n[i+1],g.n[i+2])
                     nn[j]=mesh:AddNormal(n.Magnitude>.001 and n.Unit or V(0,1,0))
                 end
@@ -31,6 +35,7 @@ function M.new(pack)
                     local a,b,c=g.t[i],g.t[i+1],g.t[i+2]
                     local face=mesh:AddTriangle(vv[a],vv[b],vv[c])
                     mesh:SetFaceNormals(face,{nn[a],nn[b],nn[c]})
+                    if uv[a] then mesh:SetFaceUVs(face,{uv[a],uv[b],uv[c]}) end
                 end
                 p=assets:CreateMeshPartAsync(Content.fromObject(mesh),{CollisionFidelity=Enum.CollisionFidelity.Box,RenderFidelity=Enum.RenderFidelity.Precise})
                 -- Keep dynamic mesh alive for the cloned visual parts.
@@ -44,13 +49,17 @@ function M.new(pack)
                 g.name=="Light" and Enum.Material.Neon or Enum.Material.SmoothPlastic
             p.Color=Color3.fromHex(base[g.name])
             p.Reflectance=(g.name=="Paint" or g.name=="Trim") and .07 or g.name=="Visor" and .18 or 0
+            if surfaces and (g.name=="Carbon" or g.name:match("^Tire")) then
+                local tex=surfaces[g.name=="Carbon" and "Weave" or "Slick"]
+                if tex then pcall(function() p.TextureContent=tex end) end
+            end
             templates[g.name]=p
         end
     end)
     if not ok then
         for _,p in pairs(templates) do p:Destroy() end
         for _,g in ipairs(data) do if g.live then g.live:Destroy() end end
-        warn("Formula21 mesh unavailable; primitive fallback active: "..tostring(err))
+        warn("Formula22 mesh unavailable; primitive fallback active: "..tostring(err))
         return nil
     end
     return {

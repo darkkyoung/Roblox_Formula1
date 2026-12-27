@@ -58,6 +58,39 @@ function Marina.build(scene,c,world,panel)
     bridge(435,({"MARINA   STRAIGHT","DOCK   ROAD","STEEL   DISTRICT"})[c.id],false)
     bridge(1245,"PHILAMENT",false)
     bridge(1790,({"NORTH   QUAY","SOUTH   PIER","THE   FOUNDRY"})[c.id],false)
+    -- Working container terminal beyond the opening corner. World coordinates
+    -- are in metres, with the dock well beyond every route boundary.
+    local dock=CF(857*U,0,42*U)
+    block(dock,0,-2,0,38,4,208,"6E808A","Wharf",nil,concrete)
+    local cargo={"E6693D","294963","5B98A8","B84B33","D9C29B","357679"}
+    for k=0,2 do
+        local f=pose(dock,0,0,-42+k*50)
+        for _,x in ipairs({-12,12}) do
+            for _,z in ipairs({-6,6}) do
+                block(f,x,12.5,z,1.45,25,1.45,"31617D","Quay",nil,metal)
+                strut(f,x,2,z,x,24,-z,.49,"507694")
+            end
+            block(f,x,25,0,2,2,17,"234960","Quay",nil,metal)
+        end
+        block(f,-13,26,0,82,1.9,4,"316589","Quay",nil,metal)
+        block(f,-12,34,0,2,17,2,"315776","Quay",nil,metal)
+        strut(f,-12,42,0,-53,27,0,.42,"41617A")
+        strut(f,-12,42,0,25,27,0,.42,"41617A")
+        block(f,-24,23.7,0,4,3.2,4,"E3E4D8","CraneCab")
+        for j=-2,2 do
+            for level=1,2+(j+k)%3 do
+                block(f,-5,level*2.55-1.26,j*4.4,11.95,2.48,4.28,cargo[1+(k+j+level)%6],"Freight",nil,metal)
+            end
+        end
+    end
+    local ship=pose(dock,-42,0,9)
+    block(ship,0,-.75,0,23,4.9,130,"223948","Hull",nil,metal)
+    block(ship,0,-1.78,0,23.25,1.51,130.1,"9E3628","Keel")
+    block(ship,0,7.5,53,18,12,12,salt,"BridgeHouse")
+    block(ship,0,13.3,53,21,2.3,15,glass,"BridgeHouse")
+    for j=0,7 do for l=0,2 do
+        block(ship,-5,3.2+l*2.64,-54+j*13,11.8,2.57,12.65,cargo[1+(j+l*2)%6],"Freight",nil,metal)
+    end end
     if c.id==2 then
         -- Harbour cranes beyond the right-hand wall of the first straight.
         for j=0,2 do
@@ -185,7 +218,7 @@ function Marina.build(scene,c,world,panel)
         block(f,0,35.5,0,1.3,7.4,7.4,red,"Beacon",A(0,0,math.pi/2),metal,Enum.PartType.Cylinder)
         block(f,0,37.6,0,.21,4,.21,navy)
     end
-    beacon(817,62,.55)
+    beacon(812,177,.55)
     beacon(-281,159,-.5)
     for i=1,13 do
         local f=CF((-165+i*66)*U,0,(i%2==0 and -92-i*7 or 366+i*9)*U)*A(0,i,0)
@@ -198,8 +231,8 @@ function Marina.build(scene,c,world,panel)
     end
     local function ridge(x,z,w,h,idx)
         local f=CF(x*U,-.41*h*U,z*U)*A(0,random(0,6),0)
-        block(f,0,0,0,w,h*1.75,w*1.06,({"67878A","577578","779394","466C70"})[idx%4+1],
-            "Ridge",A(.21,0,random(.4,1.10)),Enum.Material.Slate)
+        block(f,0,0,0,w,h*1.65,w*1.06,({"617B65","506C5B","849588","536B66"})[idx%4+1],
+            "Ridge",A(.21,0,random(.15,.48)),Enum.Material.Slate,Enum.PartType.Ball)
     end
     for i=1,26 do
         local x=-490+55*i
@@ -240,6 +273,26 @@ function Marina.build(scene,c,world,panel)
                 A(.18,0,.19),Enum.Material.Grass,Enum.PartType.Ball)
             block(f,.75,h*.92,0,canopy*.74,h*.39,canopy*.68,"598654","Crown",nil,Enum.Material.Grass,Enum.PartType.Ball)
         end
+    end
+    -- A glass gallery follows the approach to the harbour turn.
+    for i=0,7 do
+        local f=pose(start,-28,0,-(574+i*11))
+        block(f,0,4.3,0,14,8.6,10.99,"C5CACB","Gallery",nil,concrete)
+        block(f,6.99,5.6,0,.42,4.8,10.94,"345469","Glazing",nil,metal).Reflectance=.23
+        for j=-1,1 do block(f,7.25,5.6,j*3.64,.15,4.91,.132,navy,"Mullion",nil,metal) end
+        block(f,0,8.8,0,18,.44,11,salt,"GalleryRoof")
+        block(f,7.3,3.2,0,2.5,.21,11,navy,"GalleryRail")
+    end
+    -- Angled debris fence, lower cables, with no query or collision flags.
+    for i=0,48 do
+        local s=572+i*6
+        local a,b=c.sample(s),c.sample(s+6)
+        local ax,az=a.x+a.dz*15.55,a.z-a.dx*15.55
+        local bx,bz=b.x+b.dz*15.55,b.z-b.dx*15.55
+        local f=CF(ax*U,0,az*U)
+        block(f,0,2.3,0,.115,3.4,.115,alloy,"WirePost",nil,metal)
+        strut(CF(),ax,3.95,az,ax-a.dz*.57,4.63,az+a.dx*.57,.105,alloy)
+        for _,y in ipairs({1.48,2.8,3.94}) do strut(CF(),ax,y,az,bx,y,bz,.055,alloy) end
     end
     local previous=-1
     return function(tone)

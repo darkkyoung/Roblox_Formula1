@@ -21,12 +21,12 @@ cam.CameraType=Enum.CameraType.Scriptable
 lighting.ClockTime=15.75
 lighting.GeographicLatitude=32
 lighting.GlobalShadows=true
-lighting.ShadowSoftness=.25
-lighting.EnvironmentDiffuseScale=.38
-lighting.EnvironmentSpecularScale=.60
-lighting.Ambient=Color3.fromRGB(71,76,89)
+lighting.ShadowSoftness=.33
+lighting.EnvironmentDiffuseScale=.54
+lighting.EnvironmentSpecularScale=.73
+lighting.Ambient=Color3.fromRGB(69,74,88)
 lighting.Brightness=2.55
-lighting.OutdoorAmbient=Color3.fromRGB(125,139,155)
+lighting.OutdoorAmbient=Color3.fromRGB(122,138,162)
 lighting.FogColor=Color3.fromRGB(181,207,225)
 lighting.FogStart=650
 lighting.FogEnd=3400
@@ -36,9 +36,14 @@ grade.Contrast=.075
 grade.Saturation=.045
 grade.TintColor=Color3.fromRGB(255,251,244)
 grade.Parent=lighting
+local rays=Instance.new("SunRaysEffect")
+rays.Name="Harbor rays" rays.Intensity=.025 rays.Spread=.66 rays.Parent=lighting
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
+local Finishes=get("Finishes")
+local maps=Finishes.new()
 local road,_,surfaces,signals,venue=scene.build(c,get("Marina"))
+Finishes.apply(venue,maps)
 local crew=get("PitLane").new(scene,c,venue)
 local surfaceField=get("SurfaceField").new(surfaces)
 local wallField=get("WallField").new(c)
@@ -49,7 +54,7 @@ local samples=get("Samples")
 for k,v in pairs(get("SamplesB")) do samples[k]=v end
 local motor=get("Motor").new(get("AudioIds"),samples)
 local factory
-if Content then factory=get("MeshFactory").new(pack) end
+if Content then factory=get("MeshFactory").new(pack,maps) end
 local builder=factory or Body
 local function buildCar(spec)
     if factory then return builder:build(scene,d,spec) end
@@ -245,7 +250,7 @@ end
 local mobile=input.TouchEnabled and not input.KeyboardEnabled
 local screen=get("WeatherFX").new(players.LocalPlayer,lighting,grade,mobile)
 local function makeHud()
-    return Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end,W,Career)
+    return Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end,W,Career,get("Intervals"))
 end
 hud=makeHud()
 changeRoute=function(id)
@@ -258,6 +263,7 @@ changeRoute=function(id)
     options.route=id
     best=bests[id]
     road,_,surfaces,signals,venue=scene.build(c,get("Marina"))
+    Finishes.apply(venue,maps)
     crew=get("PitLane").new(scene,c,venue)
     surfaceField=get("SurfaceField").new(surfaces)
     wallField=get("WallField").new(c)
@@ -473,14 +479,14 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     local front=V(math.cos(rig.s.heading),0,math.sin(rig.s.heading))
     local angle=chaseHeading(rig.s,dt)
     local behind=V(math.cos(angle),0,math.sin(angle))
-    local lift=options.high and 4.15 or 1.92
+    local lift=options.high and 4.15 or 1.78
     boostPull=boostPull+((rig.s.firing and not options.reduce and 1 or 0)-boostPull)*(1-math.exp(-dt*7))
     local back=(options.high and 10.4 or 5.15)+boostPull*.38
     local view=cf.Position+(V(0,lift,0)-behind*back)*U
     -- Bias framing toward the turn, keeping the car on the outside of the image.
     local ahead=options.high and (behind*.7+front*.3) or (behind*.42+front*.58)
-    local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or -.24,0))*U
-    local target=(options.high and 56 or 54)+math.clamp(rig.speed/90,0,1)*(options.high and 14 or 10)+boostPull*6
+    local aim=cf.Position+(ahead*(options.high and 6 or 5.55)+V(0,options.high and .19 or -.49,0))*U
+    local target=(options.high and 56 or 48)+math.clamp(rig.speed/90,0,1)*(options.high and 14 or 7)+boostPull*6
     if options.camera==3 then
         -- Driver eye line, ahead of the helmet mesh and behind the halo.
         view=cf.Position+(front*.48+V(0,.62,0))*U
@@ -519,6 +525,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     cam.FieldOfView=cam.FieldOfView+(target-cam.FieldOfView)*(1-math.exp(-dt*8))
     local tone=phase=="lights" and math.ceil(count) or phase=="race" and a.elapsed<.6 and 4 or 0
     if signals then signals(tone) end
+    rays.Enabled=not options.reduce and (a.wet or 0)<.4
     screen(dt,cam,c,a.wet or 0,boostPull,options.reduce)
     options.lastLapHold=a.lastLapAt and elapsed-a.lastLapAt<2.3
     options.audio=motor(rig.s,tone,options.mute or options.paused,a)

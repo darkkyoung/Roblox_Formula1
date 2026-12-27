@@ -164,22 +164,27 @@ function Body.build(scene,d,spec)
     block(0,.402,1.801,.186,.146,.455,ink)
     block(0,.52,1.876,.171,.155,.155,alloy,A(0,pi/2,0),cylinder,metal)
     block(0,.52,1.965,.014,.129,.129,ink,A(0,pi/2,0),cylinder)
-    local lamp=block(0,.339,2.036,.106,.136,.03,"681C1B",nil,nil,neon)
+    local lamp=block(0,.339,2.036,.106,.136,.03,ink)
     local indicators={}
+    if not spec then
+        for i=-1,1 do for j=-2,2 do
+            indicators[#indicators+1]=block(i*.032,.339+j*.03,2.059,.022,.021,.015,"FF3512",nil,nil,neon)
+        end end
+    end
     local wing=.648+.014*(k%3)
     for _,s in ipairs({-1,1}) do
         block(s*.131,.645,1.829,.037,.502,.139,carbon,A(.191,0,0))
-        block(s*wing,.864,1.885,.039,.435,.50,paint)
+        block(s*wing,.864,1.885,.039,.435,.50,carbon)
         block(s*wing,.644,1.947,.045,.158,.372,trim,A(.12,0,0))
-        block(s*wing,.996,1.885,.046,.058,.51,light)
+        block(s*wing,.996,1.885,.046,.058,.51,paint)
         block(s*wing,.784,1.885,.047,.076,.51,trim)
         indicators[#indicators+1]=block(s*wing,.764,2.144,.027,.18,.018,"681C1B",nil,nil,neon)
     end
     block(0,.665,1.974,wing*2,.038,.271,carbon,A(-.23,0,0))
     block(0,.83,1.863,wing*2,.074,.442,ink,A(-.23,0,0))
     block(0,.981,1.987,wing*2,.085,.29,trim,A(-.29,0,0))
-    block(0,1.075,2.09,wing*2,.031,.111,light,A(-.23,0,0))
-    badge(block(0,.962,2.117,wing*2-.02,.156,.043,ink),team.name.."   /   "..team.number,snow)
+    block(0,1.075,2.09,wing*2,.031,.111,carbon,A(-.23,0,0))
+    badge(block(0,.962,2.117,wing*2-.02,.156,.043,ink),spec and team.name or "P",snow)
     -- Three-step rounded slicks. All cars share exactly the same rolling radius.
     local wheels={}
     for i=1,4 do
@@ -212,7 +217,7 @@ function Body.build(scene,d,spec)
     local spin=0
     local previous,prevLamp,lastFrame,lastDelta,lastSpeed
     local pitch,roll=0,0
-    local lampColors={Color3.fromHex("FF1608"),Color3.fromHex("45FFF0"),Color3.fromHex("681C1B")}
+    local lampColors={Color3.fromHex("FF1608"),Color3.fromHex("45FFF0"),Color3.fromHex("FF3512")}
     local applied
     local function livery(palette)
         if applied==palette then return end
@@ -223,7 +228,7 @@ function Body.build(scene,d,spec)
     return function(f,s,contacts,v,dt)
         local lampState=s.brake>0 and 1 or s.firing and 2 or 3
         if prevLamp~=lampState then
-            lamp.Color=lampColors[lampState]
+            if spec then lamp.Color=lampColors[lampState] end
             for _,p in ipairs(indicators) do p.Color=lampColors[lampState] end
             prevLamp=lampState
         end

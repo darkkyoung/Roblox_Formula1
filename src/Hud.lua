@@ -1,5 +1,5 @@
 local Hud={}
-local ink,white,dim,orange,mint="10141C","F8FAFD","A0ACB9","FF644F","67E0CE"
+local ink,white,dim,orange,mint="11161E","F8FAFD","BFC7D1","FF7816","36F0ED"
 local colors={}
 local function color(hex)
     if not colors[hex] then colors[hex]=Color3.fromHex(hex) end
@@ -25,9 +25,17 @@ local function box(parent,x,y,w,h,c,alpha,radius,cls)
     end
     return f
 end
+local slant
+if Font then
+    pcall(function()
+        local face=Font.fromEnum(Enum.Font.GothamBlack)
+        slant=Font.new(face.Family,face.Weight,Enum.FontStyle.Italic)
+    end)
+end
 local function label(p,x,y,w,h,msg,sz,c,font,align)
     local l=box(p,x,y,w,h,ink,1,nil,"TextLabel")
     l.Font=font or Enum.Font.GothamBold
+    if slant and font==Enum.Font.GothamBlack then l.FontFace=slant end
     l.TextColor3=color(c or white)
     l.TextSize=sz
     l.TextXAlignment=align or Enum.TextXAlignment.Left
@@ -37,7 +45,8 @@ end
 local center=Enum.TextXAlignment.Center
 local right=Enum.TextXAlignment.Right
 local mono=Enum.Font.Code
-function Hud.new(c,player,touch,button,W,Career)
+function Hud.new(c,player,touch,button,W,Career,Intervals)
+    local standings=Intervals.new(c)
     local g=Instance.new("ScreenGui")
     g.Name="Race Instruments"
     g.ResetOnSpawn=false
@@ -46,7 +55,7 @@ function Hud.new(c,player,touch,button,W,Career)
     g.Parent=player:WaitForChild("PlayerGui")
     local scales={}
     local function panel(x,y,w,h,ax,ay,alpha)
-        local f=box(g,0,0,w,h,ink,alpha or .1,5)
+        local f=box(g,0,0,w,h,ink,alpha or .1,10)
         f.AnchorPoint=Vector2.new(ax,ay)
         f.Position=UDim2.new(ax,x,ay,y)
         local scale=Instance.new("UIScale")
@@ -75,7 +84,7 @@ function Hud.new(c,player,touch,button,W,Career)
     -- Left setup column leaves the working car and pit buildings visible.
     local menu=panel(24,0,350,450,0,.5,.06)
     box(menu,0,0,4,450,orange)
-    
+
     label(menu,21,12,305,31,"BREAKWATER GP",23,white,heavy)
     local account=label(menu,21,43,309,20,"",13,dim,mono)
     local route=action(menu,21,72,308,47,"","track")
@@ -141,19 +150,31 @@ function Hud.new(c,player,touch,button,W,Career)
     local bulbs={}
     for i=1,3 do bulbs[i]=box(lights,25+(i-1)*79,16,61,61,"394953",0,31) end
     -- Leave the centreline and rear wing clear, including on short screens.
-    local top=racePanel(-20,18,230,111,1,0,.19)
+    local top=racePanel(20,16,252,108,0,0,.14)
+    top.Name="LapTiming"
+    local clock=label(top,12,1,228,46,"00:00.000",37,white,heavy,center)
+    local best=label(top,12,76,228,24,"BEST   --:--.---",16,white,mono,center)
     local splits={}
     for i=1,3 do
-        local x=12+70*(i-1)
-        splits[i]={bar=box(top,x,91,65,4,"586675"),txt=label(top,x,70,65,18,"S"..i,14,dim,mono,center)}
+        local x=12+77*(i-1)
+        local bar=box(top,x,49,73,22,"485363",0,4)
+        splits[i]={bar=bar,txt=label(bar,0,0,73,22,"S"..i,14,white,heavy,center)}
     end
-    local clock=label(top,11,5,209,44,"00:00.000",33,white,heavy,right)
-    local best=label(top,12,47,208,20,"BEST   --:--.---",14,mint,mono,right)
-    local title=panel(20,18,200,83,0,0,.20)
-    box(title,0,0,3,83,orange)
-    local lap=label(title,12,10,103,26,"LAP  01",19,white,heavy)
-    local raceTitle=label(title,110,10,79,26,"PRACTICE",12,mint,nil,right)
-    local cp=label(title,12,40,176,22,"",15,dim,mono)
+    local title=panel(20,132,252,219,0,0,.16)
+    title.Name="Standings"
+    local lap=label(title,12,4,147,31,"LAP 1 / 3",21,white,heavy)
+    local raceTitle=label(title,148,5,92,29,"",14,dim,nil,right)
+    box(title,12,36,228,1,"6B7279",.25)
+    local rows={}
+    for i=1,6 do
+        local bg=box(title,7,40+29*(i-1),238,27,"DE5D0B",1,4)
+        local band=box(bg,31,6,5,15,orange)
+        band.Rotation=17
+        rows[i]={bg=bg,band=band,num=label(bg,0,0,27,27,tostring(i),17,white,heavy,center),
+            name=label(bg,44,0,110,27,"",15,white,heavy),gap=label(bg,150,0,81,27,"",15,white,mono,right)}
+        rows[i].name.TextTruncate=Enum.TextTruncate.AtEnd
+    end
+    local cp=label(title,12,39,228,23,"",15,dim,mono)
     local test=panel(18,16,268,150,0,0,.08)
     box(test,0,0,5,150,orange)
     local testName=label(test,17,9,237,22,"",14,mint)
@@ -161,20 +182,31 @@ function Hud.new(c,player,touch,button,W,Career)
     local gap=label(test,17,69,237,20,"",16,white,mono)
     local normal=label(test,17,91,237,20,"",15,mint,mono)
     label(test,17,119,237,18,touch and "GRID   /   SELECT ANGLE" or "1  2  3   RETEST      X   GRID",13,dim,mono)
-    local gauge=racePanel(touch and 0 or -20,-18,298,128,touch and .5 or 1,1,.15)
+    local gauge=racePanel(-20,16,294,153,1,0,.13)
+    gauge.Name="PowerUnit"
     local segments={}
-    for i=1,24 do segments[i]=box(gauge,13+(i-1)*11.45,12,9,6,"425667",0,1) end
-    box(gauge,13,28,53,59,"243644",0,4)
-    local gear=label(gauge,13,28,53,57,"1",41,mint,heavy,center)
-    local speed=label(gauge,67,22,127,69,"0",58,white,heavy,right)
-    label(gauge,208,36,77,22,"KM/H",15,white)
-    local rpm=label(gauge,208,57,86,22,"3000",14,dim,mono)
-    local boost=label(gauge,14,95,59,21,"BOOST",12,mint)
-    box(gauge,73,101,162,9,"344750",0,2)
-    local fill=box(gauge,73,101,162,9,mint,0,2)
-    local charge=label(gauge,235,95,50,21,"100%",14,mint,mono,right)
-    local map=racePanel(20,touch and 185 or -18,250,117,0,touch and 0 or 1,.30)
-    local function project(p) return 19+(p.x+220)*.218,15+p.z*.218 end
+    for i=1,12 do segments[i]=box(gauge,14+(i-1)*22.3,12,19,8,"425667",0,3) end
+    local speed=label(gauge,10,22,125,60,"0",52,white,heavy,right)
+    label(gauge,142,39,66,30,"KM/H",16,white,heavy)
+    box(gauge,210,30,1,45,"BBC6CE")
+    local gear=label(gauge,215,22,67,60,"1",44,white,heavy,center)
+    local function meter(y,clr)
+        local back=box(gauge,14,y,266,24,"434B55",0,4)
+        local bar=box(back,0,0,266,24,clr,0,4)
+        local txt=label(back,10,0,245,24,"",15,ink,heavy)
+        return bar,txt
+    end
+    local fill,boost=meter(85,"06E6ED")
+    local tank,fuelText=meter(116,"FFBD25")
+    local map=racePanel(20,-18,212,105,0,1,.31)
+    map.Name="TrackMap"
+    local left,rightX,low,high=1e9,-1e9,1e9,-1e9
+    for _,q in ipairs(c.points) do
+        left=math.min(left,q.x) rightX=math.max(rightX,q.x)
+        low=math.min(low,q.z) high=math.max(high,q.z)
+    end
+    local zoom=math.min(180/(rightX-left),73/(high-low))
+    local function project(p) return 106+(p.x-(left+rightX)*.5)*zoom,52+(p.z-(low+high)*.5)*zoom end
     for i=1,#c.points-1 do
         local x,y=project(c.points[i])
         local a,b=project(c.points[i+1])
@@ -188,12 +220,24 @@ function Hud.new(c,player,touch,button,W,Career)
     local rivals={}
     for i=1,5 do rivals[i]=box(map,0,0,7,7,dim,0,4) end
     local dot=box(map,0,0,10,10,orange,0,6)
-    local mark=label(map,12,84,225,23,"",15,mint,mono,center)
-    local posPanel=panel(20,108,200,59,0,0,.30)
-    local position=label(posPanel,12,5,71,35,"",25,white,heavy)
-    local compound=label(posPanel,82,8,106,25,"",13,dim,nil,right)
-    box(posPanel,12,44,176,5,"384550",0,3)
-    local tread=box(posPanel,12,44,176,5,mint,0,3)
+    local posPanel=panel(-20,-18,220,113,1,1,.18)
+    posPanel.Name="CarCondition"
+    local bodyTint="76828A"
+    local chassis=box(posPanel,43,28,19,58,bodyTint,0,7)
+    box(posPanel,49,13,7,30,bodyTint,0,3)
+    box(posPanel,28,30,48,3,bodyTint)
+    box(posPanel,26,77,52,4,bodyTint)
+    box(posPanel,35,44,35,28,bodyTint,0,7)
+    box(posPanel,47,40,11,20,ink,0,6)
+    local wheels,ends={},{}
+    for i=1,4 do
+        wheels[i]=box(posPanel,i%2==1 and 17 or 73,i<=2 and 20 or 65,15,i<=2 and 22 or 26,mint,0,4)
+    end
+    for i=1,2 do ends[i]=box(posPanel,29,i==1 and 9 or 94,47,9,mint,0,2) end
+    box(posPanel,101,16,1,81,"79828B")
+    local compound=label(posPanel,109,13,103,21,"",15,dim,heavy,center)
+    local position=label(posPanel,108,34,105,41,"",31,white,heavy,center)
+    local energy=label(posPanel,106,78,108,23,"",13,dim,mono,center)
     local textPanel=panel(18,touch and 307 or 184,350,141,0,0,.04)
     local debugText=label(textPanel,12,7,326,127,"",14,white,mono)
     textPanel.Visible=false
@@ -246,10 +290,9 @@ function Hud.new(c,player,touch,button,W,Career)
     box(pitPanel,119,46,96,18,mint)
     local cursor=box(pitPanel,17,45,5,23,white)
     local strike=action(pitPanel,17,79,294,40,"","gun",true)
-    local pitShortcut=panel(-20,-151,112,35,1,1,.32)
+    local pitShortcut=panel(-20,177,112,35,1,0,.32)
     local pitBtn=action(pitShortcut,0,0,112,35,touch and "PIT" or "PIT  [I]","pitMenu")
-    local energy=label(posPanel,12,29,176,15,"",11,dim,mono,right)
-    local pauseButton=panel(0,-17,100,32,.5,1,.4)
+    local pauseButton=panel(0,7,100,36,touch and .5 or 1,0,.4)
     action(pauseButton,0,0,100,36,touch and "PAUSE" or "PAUSE  [O]","pause")
     local shade=box(g,0,0,0,0,"080A0F",.3,nil)
     shade.Size=UDim2.fromScale(1,1)
@@ -271,17 +314,25 @@ function Hud.new(c,player,touch,button,W,Career)
         local size=workspace.CurrentCamera.ViewportSize
         if size.X~=lastW or size.Y~=lastH then
             lastW,lastH=size.X,size.Y
-            local scale=math.clamp(math.min(size.X/975,size.Y/600),.32,1.19)
+            local scale=math.clamp(math.min(size.X/1090,size.Y/(touch and 730 or 620)),.3,1.3)
             for _,v in ipairs(scales) do v.Scale=scale end
-            posPanel.Position=UDim2.new(0,20,0,23+83*scale)
-            textPanel.Position=UDim2.new(0,18,0,29+(touch and 284 or 149)*scale)
-            management.Position=UDim2.new(1,-20,0,22+(touch and 170 or 111)*scale)
-            pitShortcut.Position=touch and UDim2.new(1,-20,0,25+160*scale) or UDim2.new(1,-20,1,-24-128*scale)
+            local edge=touch and 9 or 18
+            top.Position=UDim2.new(0,edge,0,edge)
+            title.Position=UDim2.new(0,edge,0,edge+115*scale)
+            gauge.Position=UDim2.new(1,-edge,0,edge)
+            local y=touch and -(22+161*scale) or -edge
+            posPanel.Position=UDim2.new(1,-edge,1,y)
+            map.Position=UDim2.new(0,edge,1,y)
+            textPanel.Position=UDim2.new(0,edge,0,edge+116*scale)
+            management.Position=UDim2.new(1,-edge,0,edge+209*scale)
+            pitShortcut.Position=UDim2.new(1,-edge,0,edge+161*scale)
             if touch then
-                map.Position=UDim2.new(0,18,0,30+149*scale)
-                viewPad.Position=UDim2.new(1,-18,0,22+124*scale)
+                viewPad.Position=UDim2.new(1,-edge-122*scale,0,edge+161*scale)
+                pauseButton.Position=UDim2.new(.5,0,0,7)
+            else
+                pauseButton.Position=UDim2.new(1,-edge-120*scale,0,edge+161*scale)
             end
-            hint.Position=UDim2.new(.5,0,0,size.X<570 and 84 or 18)
+            hint.Position=UDim2.new(.5,0,0,touch and 12+40*scale or 18)
         end
         local active=(phase=="practice" or phase=="race" or phase=="lights") and not options.paused
         local link=options.link
@@ -297,18 +348,17 @@ function Hud.new(c,player,touch,button,W,Career)
         lights.Visible=phase=="lights"
         for _,v in ipairs(raceOnly) do v.Visible=active end
         test.Visible=active and options.test~=nil
-        title.Visible=active and not test.Visible
-        top.Visible=title.Visible
-        map.Visible=title.Visible
+        top.Visible=active and not test.Visible
+        title.Visible=top.Visible and not debug
+        map.Visible=top.Visible
         if keys then keys.Visible=active and not test.Visible and (not state.running or debug) end
         posPanel.Visible=active and not options.test
-        textPanel.Visible=active and debug
+        textPanel.Visible=top.Visible and debug
         hint.Visible=active and phase~="lights" and message~=nil
         info.Text=message or ""
         management.Visible=posPanel.Visible and not debug and a.mode~=7 and options.pitMenu==true
         local pit=a.pitRun
         pauseButton.Visible=(phase=="race" or phase=="practice" or phase=="lights") and a.mode~=7 and not options.paused and not test.Visible and not pit
-        if touch then pauseButton.Position=UDim2.new(.5,0,0,70) end
         shade.Visible=options.paused==true
         pauseMenu.Visible=shade.Visible
         pitShortcut.Visible=posPanel.Visible and a.mode~=7 and not pit
@@ -393,7 +443,20 @@ function Hud.new(c,player,touch,button,W,Career)
             normal.Text=h and string.format("NORMAL OUT   %.1f KM/H",h.outgoing*3.6) or "NORMAL OUT   --"
             gap.Text=h and string.format("REBOUND      %.2f m",h.push) or "ROLLING START"
         end
-        position.Text=a.practice and "TYRE" or a.field==1 and "P1" or string.format("P%d/%d",a.rank,a.field)
+        local order=standings(a,link)
+        local countRows=a.practice and 0 or math.min(#order,6)
+        title.Size=UDim2.fromOffset(252,a.practice and 69 or 44+29*countRows)
+        cp.Visible=a.practice
+        for i,row in ipairs(rows) do
+            local v=order[i]
+            row.bg.Visible=i<=countRows
+            if row.bg.Visible then
+                row.bg.BackgroundTransparency=v.id==0 and .04 or 1
+                row.band.BackgroundColor3=color(v.id==0 and "FFD599" or v.paint)
+                row.name.Text=v.name
+                row.gap.Text=v.gap
+            end
+        end
         if management.Visible then
             weatherNow.Text=string.format("%s    /    WET %d%%",W.weather[a.forecast],math.floor(a.wet*100))
             condition.Text=string.format("%.2f LAP    DMG %d%%",a.fuel,math.floor(a.damage*100))
@@ -409,52 +472,62 @@ function Hud.new(c,player,touch,button,W,Career)
             topOff.Text=(touch and "" or "Y  ")..(a.service.fill and "REFUEL" or "NO FUEL")
             fix.Text=(touch and "" or "U  /  ")..(a.service.repair and "REPAIR DAMAGE" or "SKIP REPAIR")
         end
-        compound.Text=string.format("%s  %d%%",W.tyres[a.tyre],math.floor((1-a.wear)*100+.5))
-        compound.TextColor3=color(a.wear>=.8 and "FF5353" or a.wear>=.45 and "FFD34F" or white)
-        energy.Text=a.mode==7 and "EQUAL SPEC" or a.practice and "" or string.format("FUEL %.1fLAP  DMG %d%%",a.fuel,math.floor(100*a.damage))
-        energy.TextColor3=color(a.fuel<.45 and "FF5353" or dim)
-        tread.Size=UDim2.fromOffset(176*(1-a.wear),5)
-        tread.BackgroundColor3=color(a.wear>=.8 and "FF5353" or a.wear>=.45 and "FFD34F" or mint)
+        local function health(loss) return color(loss>=.8 and "FF5353" or loss>=.45 and "FFD34F" or "75ED55") end
+        local wear=math.clamp(a.wear,0,1)
+        compound.Text=W.tyres[a.tyre]
+        position.Text=string.format("%.0f%%",100*(1-wear))
+        position.TextColor3=wear>=.45 and health(wear) or color(white)
+        energy.Text=a.mode==7 and "EQUAL SPEC" or string.format("DMG %.0f%%",100*a.damage)
+        energy.TextColor3=a.damage>.1 and health(a.damage) or color(dim)
+        for _,w in ipairs(wheels) do w.BackgroundColor3=health(wear) end
+        for _,w in ipairs(ends) do w.BackgroundColor3=health(a.damage) end
+        if touch and management.Visible then posPanel.Visible=false end
         for i,v in ipairs(rivals) do
             local b=a.mode==7 and link.peers[i] or a.bots[i]
             v.Visible=b~=nil and not b.finish and not b.gone and not b.rank
             if b then
                 local x,y=project(b.p or b)
                 v.Position=UDim2.fromOffset(x-3.5,y-3.5)
-                v.BackgroundColor3=color(b.spec and b.spec.color or mint)
+                v.BackgroundColor3=color(b.spec and b.spec.color or Intervals.paint[i] or mint)
             end
         end
         local s=rig.s
         local pct=s.boost/rig.capacity
         gear.Text=s.reversing and "R" or tostring(s.gear)
         speed.Text=tostring(math.floor(rig.speed*3.6+.5))
-        rpm.Text=string.format("%d RPM",math.floor(s.rpm))
         for i,bar in ipairs(segments) do
-            bar.BackgroundColor3=color(i<=s.rpm/12000*24 and (i>=20 and "FF4849" or i>16 and "FFAD4B" or mint) or "384550")
+            bar.BackgroundColor3=color(i<=s.rpm/12000*12 and (i>=11 and "FF4849" or i>=9 and "FFA723" or i>=6 and "F2ED33" or "69EF47") or "384550")
         end
-        fill.Size=UDim2.fromOffset(162*pct,9)
-        fill.BackgroundColor3=color(s.firing and white or mint)
-        charge.Text=string.format("%.0f%%",pct*100)
-        boost.TextColor3=fill.BackgroundColor3
-        lap.Text=string.format(a.practice and "LAP %02d" or "LAP %d/%d",state.lap,a.laps)
+        local fuel=math.clamp(a.fuel/a.fuelLimit,0,1)
+        fill.Size=UDim2.fromOffset(266*pct,24)
+        fill.BackgroundColor3=color(s.firing and white or "06E6ED")
+        boost.Text=string.format("BOOST  %.0f%%",100*pct)
+        local function contrast(label,fraction)
+            -- Move the legend to the unfilled side before it straddles a colour boundary.
+            label.TextXAlignment=fraction>=.50 and Enum.TextXAlignment.Left or right
+            label.TextColor3=color(fraction>=.50 and ink or white)
+        end
+        contrast(boost,pct)
+        tank.Size=UDim2.fromOffset(266*fuel,24)
+        tank.BackgroundColor3=color(fuel<.17 and "E83D37" or "FFBD25")
+        fuelText.Text=(a.practice or a.mode==7) and "FUEL   ∞" or string.format("FUEL   %.0f%%",100*fuel)
+        contrast(fuelText,fuel)
+        lap.Text=string.format(a.practice and "LAP %02d" or "LAP %d / %d",state.lap,a.laps)
         local sectors=state.sectors
         if sectors and not test.Visible then
             for i,part in ipairs(splits) do
                 local split=sectors.completed[i]
                 local live=i==sectors.sector
                 local tint=live and white or "586675"
-                local text="S"..i
+
                 if split then
                     tint=split.tint or (split.valid and "49DF79" or "FF5353")
-                    text=not split.valid and "INVALID" or split.delta and string.format("%+.3f",split.delta) or string.format("%.3f",split.time)
                 end
                 part.bar.BackgroundColor3=color(split and tint or live and white or "586675")
-                part.txt.TextColor3=color((split or live) and tint or dim)
-                part.txt.Text=text
+                part.txt.TextColor3=color((split or live) and ink or white)
+                part.txt.Text="S"..i
             end
         end
-        local remaining=(c.length-a.progress%c.length)
-        mark.Text=string.format("%4d M   /   %s",math.floor(remaining+.5),state.valid and "TO LINE" or "INVALID")
         clock.Text=timer(options.lastLapHold and a.lastLapTime or state.time)
         clock.TextColor3=color(options.lastLapHold and a.lastLapTint or state.valid and white or "FF5353")
         best.Text="BEST   "..timer(state.best)

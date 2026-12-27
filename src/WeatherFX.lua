@@ -30,15 +30,15 @@ function FX.new(player,lighting,grade,touch)
         local w,h=size.X,size.Y
         if w<1 or h<1 then return end
         if math.abs(lastWet-wet)>.01 or c.id~=lastId or math.abs(lastLight-boost)>.018 then
-            local day=({15.75,17.45,9.25})[c.id]
+            local day=({14.85,16.73,9.73})[c.id]
             lighting.ClockTime=day
-            lighting.Brightness=2.7-1.25*wet+boost*.18
+            lighting.Brightness=2.46-1.15*wet+boost*.18
             lighting.FogColor=Color3.fromRGB(181-57*wet,207-64*wet,225-60*wet)
-            lighting.FogStart=615-390*wet
-            lighting.FogEnd=3250-1970*wet
-            grade.TintColor=Color3.fromRGB(255-26*wet-20*boost,251-10*wet,244+10*boost)
-            grade.Contrast=.075+.08*boost
-            grade.Saturation=.045+.18*boost-.23*wet
+            lighting.FogStart=495-280*wet
+            lighting.FogEnd=3710-2400*wet
+            grade.TintColor=Color3.fromRGB(255-26*wet-20*boost,252-10*wet,249+6*boost)
+            grade.Contrast=.083+.055*boost
+            grade.Saturation=.026+.095*boost-.23*wet
             lastWet,lastId,lastLight=wet,c.id,boost
         end
         local show=not reduce and boost>.02

@@ -54,9 +54,10 @@ Random={new=function(seed)
 end}
 PhysicalProperties={new=dummy}
 RaycastParams={new=dummy}
-local parts,labels={},{}
+local parts,labels,widgets={},{},{}
 local function make(cls)
     local it={ClassName=cls,Name=cls,InputBegan=event(),Activated=event()}
+    if cls=="ScreenGui" or cls=="Frame" or cls=="TextLabel" or cls=="TextButton" or cls=="UIScale" or cls=="UICorner" then widgets[#widgets+1]=it end
     function it:Destroy() self.destroyed=true end
     function it:PivotTo(f) self.frame=f end
     function it:GetVelocityAtPosition() return self.AssemblyLinearVelocity end
@@ -111,6 +112,68 @@ local function frames()
     for i=1,3 do run.PreSimulation.call(1/60) run.draw(1/60) end
 end
 frames()
+-- Inspect the actual HUD hierarchy and effective scaled bounds in the test client.
+local function layout(width,height,outfile)
+    workspace.CurrentCamera.ViewportSize=V(width,height,0)
+    for i=1,3 do run.draw(1/60) end
+    local gui,scales,corners,panels=nil,{},{},{}
+    for _,v in ipairs(widgets) do
+        if v.Name=="Race Instruments" then gui=v end
+        if v.ClassName=="UIScale" then scales[v.Parent]=v.Scale end
+        if v.ClassName=="UICorner" then corners[v.Parent]=v.CornerRadius[2] end
+    end
+    local rects={[gui]={x=0,y=0,w=width,h=height,s=1}}
+    local output=outfile and assert(io.open(outfile,"w"))
+    for _,v in ipairs(widgets) do
+        local parent=rects[v.Parent]
+        if parent and v.Visible~=false and v.Size and v.ClassName~="SurfaceGui" and v.BackgroundTransparency then
+            local pos,size,anchor=v.Position,v.Size,v.AnchorPoint or {0,0}
+            local s=parent.s*(scales[v] or 1)
+            local function offset(p,axis)
+                if #p==2 then return p[axis]*parent.s end
+                return p[axis*2]*parent.s+p[axis*2-1]*(axis==1 and parent.w or parent.h)
+            end
+            local w,h=size[1]*s,size[2]*s
+            local r={x=parent.x+offset(pos,1)-anchor[1]*w,y=parent.y+offset(pos,2)-anchor[2]*h,w=w,h=h,s=s}
+            rects[v]=r
+            if v.Parent==gui then
+                panels[v.Name]=r
+                assert(r.x>=-1 and r.y>=-1 and r.x+r.w<=width+1 and r.y+r.h<=height+1,v.Name.." clipped")
+            end
+            if output then
+                output:write(table.concat({r.x,r.y,w,h,(corners[v] or 0)*s,v.Rotation or 0,v.BackgroundColor3,1-v.BackgroundTransparency,
+                    v.TextColor3 or "FFFFFF",(v.TextSize or 0)*s,v.TextXAlignment or "Center",v.Font or "-",v.Text or ""},"\t"),"\n")
+            end
+        end
+    end
+    if output then output:close() end
+    local t,l,g,c,m=panels.LapTiming,panels.Standings,panels.PowerUnit,panels.CarCondition,panels.TrackMap
+    assert(t.x==l.x and t.w==l.w and t.y+t.h<l.y and l.y+l.h<m.y)
+    assert(g.x>t.x+t.w and g.y+g.h<c.y and c.x>m.x+m.w)
+end
+if arg[2]=="harbor" then
+    -- Staged car positions for a repeatable previsualization, never used in the game.
+    input.InputBegan.call({UserInputType="Keyboard",KeyCode={Name="Return"}},false)
+    for i=1,285 do run.PreSimulation.call(1/60) end
+    local c,race=dofile("src/Circuit.lua"),dofile("src/Race.lua")
+    local lane=-3.2
+    local pos=V(652,.35,lane)/.28
+    testRig.root.CFrame=CFrame.lookAt(pos,pos+xx)
+    testRig.s.heading=0 testRig.s.boost=testRig.capacity*.64
+    testRig.s.gear=5 testRig.s.rpm=10800 testRig.speed=48 testRig.velocity=48
+    activeLap.running=true activeLap.lap=2 activeLap.time=10.821 activeLap.best=57.96
+    session.fuel=.58*session.fuelLimit session.wear=.28
+    for k=0,120 do
+        session.elapsed=68.781+(k-120)*.1
+        session.progress=c.length+652+(k-120)*4.8
+        for i,b in ipairs(session.bots) do
+            b.progress=session.progress+({26,-10,-40,-85,-100})[i]
+            b.p=race.offset(c,b.progress,i==1 and -1 or b.lane)
+        end
+        run.draw(.05)
+    end
+    layout(1600,900,arg[1]..".hud")
+end
 -- Optional export at the same chase pose the client uses for a rolling start.
 -- The default build takes the start menu camera, then continues with all tests.
 if arg[2]=="grid" then
@@ -187,6 +250,8 @@ key("T",true) key("B",true) key("Return",true) frames()
 assert(not session.hard and session.pro and #session.bots==5)
 for i=1,190 do run.PreSimulation.call(1/60) end
 assert(session.elapsed>0)
+layout(1920,1080) layout(1366,768) layout(1024,768) layout(1440,900)
+print("PASS | stopwatch above standings, separated corner panels at four desktop sizes")
 key("X",true) key("P",true) frames()
 assert(session.practice and #session.bots==0)
 key("W",true) key("Up",true) frames()
@@ -708,6 +773,8 @@ do
     tap("FLYING START")
     local rig=testRig
     assert(session.practice and rig.speed==0)
+    layout(740,360) layout(844,390)
+    print("PASS | touch HUD at 740x360 and 844x390")
     local gas=hold("GAS")
     assert(rig.speed*3.6>220)
     local right=hold(">")

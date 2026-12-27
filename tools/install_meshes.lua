@@ -1,7 +1,7 @@
--- Studio Command Bar, after importing Formula21.fbx into Workspace.
+-- Studio Command Bar, after importing Formula22.fbx into Workspace.
 -- Select the imported model before running. All 12 material groups must be present.
 local root=game:GetService("Selection"):Get()[1]
-assert(root,"Select the imported Formula21 model")
+assert(root,"Select the imported Formula22 model")
 local keys={"Paint","Trim","Accent","Carbon","Alloy","Visor","Helmet","Light","TireF","TireR","RimF","RimR"}
 local pack=game:GetService("ReplicatedStorage"):WaitForChild("DrivingLab")
 local data={}
@@ -22,4 +22,4 @@ for _,k in ipairs(keys) do local p=found[k]:Clone();p.Name=k;p.Anchored=true;p.C
 local storage=game:GetService("ReplicatedStorage")
 assert(not storage:FindFirstChild(folder.Name),"Remove old FormulaMeshTemplates before reinstalling.")
 folder.Parent=storage
-print("Formula21: 12 MeshPart templates installed")
+print("Formula22: 12 MeshPart templates installed")

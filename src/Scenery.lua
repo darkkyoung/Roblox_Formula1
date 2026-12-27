@@ -4,7 +4,7 @@ local U=1/.28
 local V=Vector3.new
 local CF=CFrame.new
 local color=Color3.fromHex
-local black,white,red,sea="152732","F6F4E9","FF502C","227F99"
+local black,white,red,sea="152732","F6F4E9","DA3429","337398"
 local function part(parent,name,frame,sx,sy,sz,tint,solid,mat,kind)
     local p=Instance.new(kind=="Wedge" and "WedgePart" or "Part")
     p.Name=name
@@ -67,7 +67,7 @@ function S.build(c,venue)
     -- Each tile stays within the part-size limit, even at the track's extremes.
     for col=-1,1 do
         for _,row in ipairs({-1,1}) do
-            at(base,352*col,-.56,87*row,352,1,174,"759452","road",Enum.Material.Grass,"Grass")
+            at(base,352*col,-.56,87*row,352,1,174,"79994D","road",Enum.Material.Grass,"Grass")
             at(base,550*col,-3.80,270*row,550,2,540,sea,nil,Enum.Material.SmoothPlastic,"Sea").Reflectance=.12
         end
     end
@@ -95,6 +95,12 @@ function S.build(c,venue)
             local w,x=hi-lo,(hi+lo)*.5
             local a0,a1=lo*start,hi*start
             local b0,b1=e.len+lo*finish,e.len+hi*finish
+            -- Narrow ornamental strips need only one part per segment.
+            if name=="Armco" or name=="PaintBorder" then
+                local a,b=(a0+a1)*.5,(b0+b1)*.5
+                part(world,name,f*CF(x*U,y*U,-(a+b)*U*.5),w,h,b-a,tint,false,mat)
+                return
+            end
             local first,last=math.max(a0,a1),math.min(b0,b1)
             assert(last>first,"Inverted road section")
             local base=f*CF(x*U,y*U,-(first+last)*U*.5)
@@ -118,24 +124,33 @@ function S.build(c,venue)
         end
         local curve=a.dx*b.dz-a.dz*b.dx
         local curved=math.abs(curve)>.005
-        ribbon(-8,8,-.135,.27,c.asphalt or "414852","road",Enum.Material.Asphalt,"Asphalt")
+        ribbon(-8,8,-.135,.27,c.asphalt or "484951","road",Enum.Material.Asphalt,"Asphalt")
         for _,side in ipairs({-1,1}) do
             ribbon(side*7.69,side*7.88,.011,.016,white,nil,nil,"Edge")
             if curved then
-                ribbon(side*8,side*9.1,-.022,.112,i%2==0 and (c.kerb or red) or white,"road",nil,"Kerb")
+                ribbon(side*8,side*9.1,-.022,.112,i%2==0 and (c.kerb or red) or white,"road",Enum.Material.Concrete,"Kerb")
             else
-                ribbon(side*8,side*9.1,-.027,.054,c.apron or "178E89","road",nil,"Apron")
+                ribbon(side*8,side*9.1,-.027,.054,c.apron or "6D897D","road",nil,"Apron")
             end
             if not curved and side==1 and a.x> -161 and b.x<=85 and math.abs(a.z)<.0001 then
                 ribbon(9.1,13.85,-.084,.168,"374856","road",Enum.Material.Asphalt,"PitLane")
                 ribbon(13.34,13.51,.013,.014,"FBC747",nil,nil,"PitPaint")
             end
+            if curved then
+                ribbon(side*8.94,side*9.09,.036,.012,white,nil,nil,"PaintBorder")
+                -- Metallic horizontal rails on the outside of turns.
+                if curve*side<0 then
+                    for k=1,3 do
+                        ribbon(side*14.68,side*14.75,.265*k,.112,k==2 and "778591" or "B6BEC4",nil,Enum.Material.Metal,"Armco")
+                    end
+                end
+            end
             local outside=curve*side<-.005
             if outside then
-                ribbon(side*9.1,side*14.745,-.065,.06,"CDB68C","road",Enum.Material.Sand,"Gravel")
+                ribbon(side*9.1,side*14.745,-.065,.06,"B9AD96","road",Enum.Material.Sand,"Gravel")
             end
             ribbon(side*14.745,side*15.255,.52,1.27,
-                outside and (i%4<2 and (c.kerb or red) or white) or (curved and "C3CACA" or "223440"),
+                outside and "47525B" or (curved and "97A2A8" or "263742"),
                 true,Enum.Material.Concrete,"Barrier")
             if outside or not curved then
                 ribbon(side*14.73,side*15.27,1.25,.19,black,nil,nil,"Coping")
