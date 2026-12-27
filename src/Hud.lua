@@ -81,33 +81,41 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         return b
     end
     local heavy=Enum.Font.GothamBlack
-    -- Left setup column leaves the working car and pit buildings visible.
-    local menu=panel(24,0,350,450,0,.5,.06)
-    box(menu,0,0,4,450,orange)
-
-    label(menu,21,12,305,31,"BREAKWATER GP",23,white,heavy)
-    local account=label(menu,21,43,309,20,"",13,dim,mono)
-    local route=action(menu,21,72,308,47,"","track")
-    route.Font=heavy route.TextSize=20
-    local summary=label(menu,21,124,308,19,"",14,dim,mono)
-    local event=action(menu,21,150,308,41,"","event")
-    local description=label(menu,21,194,309,20,"",13,white)
-    local tyre=action(menu,21,225,150,34,"","tyre")
-    local level=action(menu,179,225,150,34,"","level")
-    local weather=action(menu,21,265,150,34,"","weather")
-    local fuel=action(menu,179,265,150,34,"","fuel")
-    local strategy=label(menu,21,300,308,13,"",11,dim)
-    local go=action(menu,21,318,308,46,"","race",true)
-    action(menu,21,371,150,32,touch and "PRACTICE" or "PRACTICE   [P]","practice")
-    action(menu,179,371,150,32,touch and "FLYING START" or "FLYING START   [F]","flying")
-    action(menu,21,409,150,32,touch and "GARAGE" or "GARAGE   [K]","garage")
-    local reduce=action(menu,179,409,150,32,"","reduce")
-    local notes=label(menu,21,-23,308,20,"",12,white,mono)
-    local settings=panel(-18,-17,360,55,1,1,.08)
-    local soundToggle=action(settings,8,8,108,39,"","mute")
-    local lineToggle=action(settings,123,8,108,39,"","line")
-    action(settings,238,8,114,39,"DRILLS","drills")
-    local lab=panel(-18,-83,283,78,1,1,.09)
+    -- Three primary actions and one optional setup screen.
+    local home=panel(22,0,308,242,0,.5,.085)
+    home.Name="MainMenu"
+    box(home,0,9,4,224,orange,0,3)
+    label(home,18,10,272,36,"BREAKWATER GP",25,white,heavy)
+    local selected=label(home,19,49,270,23,"",15,white,heavy)
+    local homeSummary=label(home,19,75,270,17,"",12,dim,mono)
+    local homeGo=action(home,18,103,272,43,"","race",true)
+    action(home,18,153,272,36,touch and "PRACTICE" or "PRACTICE   [P]","practice")
+    action(home,18,196,132,32,touch and "GARAGE" or "GARAGE   [K]","garage")
+    action(home,158,196,132,32,touch and "SETTINGS" or "SETTINGS   [TAB]","setup")
+    local homeNote=label(home,6,-23,302,19,"",12,mint,mono)
+    local menu=panel(22,0,348,459,0,.5,.06)
+    menu.Name="RaceSettings"
+    box(menu,0,9,4,441,orange,0,3)
+    label(menu,19,11,306,31,"RACE SETTINGS",23,white,heavy)
+    local account=label(menu,19,43,309,20,"",13,dim,mono)
+    local route=action(menu,19,72,310,39,"","track")
+    local summary=label(menu,19,114,310,18,"",12,dim,mono)
+    local event=action(menu,19,135,310,37,"","event")
+    local description=label(menu,19,176,310,18,"",12,white)
+    local tyre=action(menu,19,202,151,32,"","tyre")
+    local level=action(menu,178,202,151,32,"","level")
+    local weather=action(menu,19,241,151,32,"","weather")
+    local fuel=action(menu,178,241,151,32,"","fuel")
+    local strategy=label(menu,19,277,310,15,"",11,dim)
+    local soundToggle=action(menu,19,299,151,32,"","mute")
+    local lineToggle=action(menu,178,299,151,32,"","line")
+    local reduce=action(menu,19,338,151,32,"","reduce")
+    action(menu,178,338,151,32,"DRILLS","drills")
+    action(menu,19,377,151,32,touch and "FLYING START" or "FLYING START [F]","flying")
+    action(menu,178,377,151,32,"GARAGE","garage")
+    action(menu,19,418,310,31,"BACK TO GRID","home",true)
+    local notes=label(menu,6,-23,342,20,"",12,mint,mono)
+    local lab=panel(-18,-17,283,78,1,1,.09)
     label(lab,13,5,260,21,"IMPACT LAB   /   WALL ANGLE",12,dim)
     for j,degrees in ipairs({15,45,90}) do
         local title=(touch and "" or ("["..j.."]   "))..degrees.."°"
@@ -314,7 +322,8 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         local size=workspace.CurrentCamera.ViewportSize
         if size.X~=lastW or size.Y~=lastH then
             lastW,lastH=size.X,size.Y
-            local scale=math.clamp(math.min(size.X/1090,size.Y/(touch and 730 or 620)),.3,1.3)
+            local scale=touch and math.clamp(math.min(size.X/1090,size.Y/730),.3,1.0)
+                or math.clamp(math.min(size.X/1450,size.Y/850),.35,.94)
             for _,v in ipairs(scales) do v.Scale=scale end
             local edge=touch and 9 or 18
             top.Position=UDim2.new(0,edge,0,edge)
@@ -341,9 +350,9 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         local tag=Career.grade(profile)
         garage.Visible=phase=="grid" and options.page=="garage"
         contracts.Visible=garage.Visible
-        menu.Visible=phase=="grid" and not garage.Visible
-        settings.Visible=menu.Visible and not link.waiting
-        lab.Visible=settings.Visible and options.drills==true
+        menu.Visible=phase=="grid" and options.page=="setup" and not link.waiting
+        home.Visible=phase=="grid" and not garage.Visible and not menu.Visible
+        lab.Visible=menu.Visible and options.drills==true
         result.Visible=phase=="finish"
         lights.Visible=phase=="lights"
         for _,v in ipairs(raceOnly) do v.Visible=active end
@@ -358,6 +367,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         info.Text=message or ""
         management.Visible=posPanel.Visible and not debug and a.mode~=7 and options.pitMenu==true
         local pit=a.pitRun
+        management.Visible=management.Visible and not pit
         pauseButton.Visible=(phase=="race" or phase=="practice" or phase=="lights") and a.mode~=7 and not options.paused and not test.Visible and not pit
         shade.Visible=options.paused==true
         pauseMenu.Visible=shade.Visible
@@ -368,7 +378,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         if pitPanel.Visible then
             cursor.Position=UDim2.fromOffset(17+290*pit.fraction,45)
             strike.Text=pit.tried and (pit.good and "CLEAN STOP     −0.40 s" or "SERVICE IN PROGRESS")
-                or (touch and "TAP IN GREEN" or "SPACE   /   HIT THE GREEN")
+                or (touch and "AUTO SERVICE   /   TAP FOR BONUS" or "AUTO SERVICE   /   SPACE FOR BONUS")
         end
         if options.paused then return end
         if garage.Visible then
@@ -397,7 +407,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             garageHint.Text=link.note or "Complete events for credits and XP"
             return
         end
-        if menu.Visible then
+        if home.Visible or menu.Visible then
             local function hot(key,name) return (touch and "" or key.."   /   ")..name end
             local live=options.mode==7
             soundToggle.Text=options.mute and "MUTED" or (options.audio and "SOUND ON" or "NO AUDIO")
@@ -415,9 +425,13 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             strategy.Text=live and "Same server   ·   wait for another player" or
                 (options.load>1 and rule.laps>=2 and "Plan a fuel stop on the previous lap" or
                 (options.tyre==1 and "Hard tyres   ·   endurance setup" or options.tyre==2 and "Soft tyres   ·   early pit window" or "Wet tyres   ·   rain setup"))
-            go.Text=link.waiting and "WAITING FOR RIVAL    /    CANCEL" or (touch and "START RACE" or "START RACE     [ENTER]")
+            homeGo.Text=link.waiting and "CANCEL MATCHMAKING" or (touch and "START RACE" or "START RACE   [ENTER]")
+            selected.Text=rule.name.."   /   "..c.title
+            homeSummary.Text=summary.Text
             local pb=profile.best[c.id.."-"..options.mode]
-            notes.Text=link.note or (not options.mesh and "MESH FALLBACK  /  SEE SETUP GUIDE") or (pb and "BEST  "..timer(pb) or "")
+            local note=link.note or (not options.mesh and "MESH FALLBACK  /  SEE SETUP GUIDE") or (pb and "BEST  "..timer(pb) or "")
+            notes.Text=note
+            homeNote.Text=link.waiting and "WAITING FOR RIVAL" or note
             return
         end
         if result.Visible then

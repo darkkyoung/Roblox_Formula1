@@ -39,9 +39,9 @@ for route=1,3 do
         local x,z=-115,10
         for i=#c.gates-5,#c.gates do if c.gates[i].x>=x then lap.index=i break end end
         assert(lap.index==#c.gates-3)
-        s.speed=115/3.6
-        assert(not W.enter(a,lap,{X=x,Z=z},s))
-        s.speed=92/3.6
+        s.speed=({[30]=40,[60]=115,[120]=220,[144]=318})[hz]/3.6
+        assert(not W.enter(a,lap,{X=x,Z=6},s))
+        assert(not W.enter(a,lap,{X=-130,Z=z},s))
         a.damage,a.fuel,a.wear=.65,.57,.9
         assert(W.enter(a,lap,{X=x,Z=z},s))
         local clicked=false

@@ -1,3 +1,16 @@
+# PHILAMENT · Breakwater GP 2.2.1
+
+**[Studio에서 바로 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.1/dist/Formula-BreakwaterGP-v2.2.1.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.1/dist/Formula-BreakwaterGP-v2.2.1.zip) · [설정 및 업데이트 안내](docs/17_BREAKWATER_V221.md)
+
+- **새 차량 메시 메모리 수정** — 재질별 메시를 순차 생성하고 정적 데이터 또는 고정 크기 메시로 변환한다. 기존 Formula22 모델을 유지했다.
+- **작아진 HUD** — 좌상단 스톱워치와 순위표 등 기존 배치를 유지한다.
+- **간소화된 시작 화면** — 경기 시작, 연습, 차고, 설정. 나머지 옵션은 SETTINGS(Tab)로 열고 조정한다.
+- **자동 피트** — AUTO PIT 표시의 레인 안으로 들어오면 자동 감속 및 정비, 출차를 진행한다. 수동 휠건은 선택 보너스.
+
+이전 배포본은 보존한다. 실제 Studio 테스트는 남아 있다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.2.0
 
 **[바로 시승하기 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.0/dist/Formula-BreakwaterGP-v2.2.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.0/dist/Formula-BreakwaterGP-v2.2.0.zip) · [Blender 및 FBX 차량](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.0/dist/Breakwater-Cars-v2.2.0.zip) · [실행 및 메시 설정](docs/16_BREAKWATER_V22.md)

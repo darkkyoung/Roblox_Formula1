@@ -148,8 +148,13 @@ local function layout(width,height,outfile)
     end
     if output then output:close() end
     local t,l,g,c,m=panels.LapTiming,panels.Standings,panels.PowerUnit,panels.CarCondition,panels.TrackMap
-    assert(t.x==l.x and t.w==l.w and t.y+t.h<l.y and l.y+l.h<m.y)
-    assert(g.x>t.x+t.w and g.y+g.h<c.y and c.x>m.x+m.w)
+    if t then
+        assert(t.x==l.x and t.w==l.w and t.y+t.h<l.y and l.y+l.h<m.y)
+        assert(g.x>t.x+t.w and g.y+g.h<c.y and c.x>m.x+m.w)
+        if input.KeyboardEnabled then assert(t.w<=252*.94+.01 and g.w<=294*.94+.01) end
+    else
+        assert(panels.MainMenu or panels.RaceSettings)
+    end
 end
 if arg[2]=="harbor" then
     -- Staged car positions for a repeatable previsualization, never used in the game.
@@ -179,6 +184,7 @@ end
 if arg[2]=="grid" then
     workspace.CurrentCamera.ViewportSize=V(1600,900,0)
     for i=1,90 do run.draw(1/60) end
+    layout(1600,900,arg[1]..".hud")
 elseif arg[2]=="lineup" then
     -- Photo staging only. Use the same six rigs and paint as the actual grid.
     workspace.CurrentCamera.CFrame=CFrame.lookAt(V(97.7,9.5,-6.84)/.28,V(88.55,.085,-.4)/.28)
@@ -245,6 +251,24 @@ if arg[2] then print("SCENE",arg[2],"FOV",workspace.CurrentCamera.FieldOfView,#p
 local function key(name,down)
     local t={UserInputType="Keyboard",KeyCode={Name=name}}
     if down then input.InputBegan.call(t,false) else input.InputEnded.call(t) end
+end
+do
+    local function panel(name)
+        for i=#widgets,1,-1 do if widgets[i].Name==name then return widgets[i] end end
+    end
+    local function buttonCount(p)
+        local n=0
+        for _,v in ipairs(widgets) do if v.Parent==p and v.ClassName=="TextButton" then n=n+1 end end
+        return n
+    end
+    assert(panel("MainMenu").Visible and buttonCount(panel("MainMenu"))==4 and not panel("RaceSettings").Visible)
+    layout(1430,690) layout(1920,1080)
+    key("Tab",true) frames()
+    assert(panel("RaceSettings").Visible and not panel("MainMenu").Visible)
+    layout(1430,690)
+    key("Tab",true) frames()
+    assert(panel("MainMenu").Visible and not panel("RaceSettings").Visible)
+    print("PASS | compact four-action grid, separate setup")
 end
 key("T",true) key("B",true) key("Return",true) frames()
 assert(not session.hard and session.pro and #session.bots==5)
@@ -770,7 +794,7 @@ do
         return touch
     end
     local function release(t) input.InputEnded.call(t) frames() end
-    tap("FLYING START")
+    tap("SETTINGS") tap("FLYING START")
     local rig=testRig
     assert(session.practice and rig.speed==0)
     layout(740,360) layout(844,390)
@@ -789,7 +813,7 @@ do
     assert(rig.s.gas==0 and rig.s.turn==0)
     tap("VIEW")
     local move=hold("GRID") release(move)
-    tap("DRILLS") tap("90°")
+    tap("SETTINGS") tap("DRILLS") tap("90°")
     local start=hold("GAS")
     for i=1,45 do run.PreSimulation.call(1/60) run.draw(1/60) end
     release(start)
@@ -913,3 +937,14 @@ key("Up",true)
 for i=1,18 do run.PreSimulation.call(1/60) end
 assert(activeLap.lap==2 and session.records[1].valid and testRig.s.boost==testRig.capacity)
 print("PASS | full pit approach, wheel gun, selective service, drivable exit, clean gate crossing and boost refill")
+
+-- Route rebuilding leaves old mock geometry in the inspection arrays; run this
+-- only after all geometric collision assertions.
+key("Up",false) key("X",true) key("Tab",true) frames()
+for i=1,3 do
+    key("Q",true) frames()
+    local newest
+    for j=#widgets,1,-1 do if widgets[j].Name=="RaceSettings" then newest=widgets[j] break end end
+    assert(newest and newest.Visible)
+end
+print("PASS | setup remains open when changing circuits")

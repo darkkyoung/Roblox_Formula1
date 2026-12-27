@@ -12,14 +12,17 @@ function M.new(pack,surfaces)
     for i=1,3 do for _,g in ipairs(require(pack:WaitForChild("MeshData"..i))) do data[#data+1]=g end end
     local storage=game:GetService("ReplicatedStorage")
     local imported=storage:FindFirstChild("FormulaMeshTemplates")
-    local templates={}
+    local templates,live={},{}
+    local scratch,pending,loading
+    local modes={baked=0,fixed=0,imported=0}
     local ok,err=pcall(function()
         local assets=game:GetService("AssetService")
         for _,g in ipairs(data) do
             local p=imported and imported:FindFirstChild(g.name)
-            if p then assert(p:IsA("MeshPart")) p=p:Clone()
+            if p then assert(p:IsA("MeshPart")) p=p:Clone() modes.imported=modes.imported+1
             else
-                local mesh=assert(assets:CreateEditableMesh(),"EditableMesh unavailable")
+                local mesh=assert(assets:CreateEditableMesh({FixedSize=false}),"No transient mesh budget ("..g.name..")")
+                scratch=mesh
                 local vv,nn,uv={},{},{}
                 for i=1,#g.v,3 do
                     local j=(i+2)/3
@@ -37,10 +40,27 @@ function M.new(pack,surfaces)
                     mesh:SetFaceNormals(face,{nn[a],nn[b],nn[c]})
                     if uv[a] then mesh:SetFaceUVs(face,{uv[a],uv[b],uv[c]}) end
                 end
-                p=assets:CreateMeshPartAsync(Content.fromObject(mesh),{CollisionFidelity=Enum.CollisionFidelity.Box,RenderFidelity=Enum.RenderFidelity.Precise})
-                -- Keep dynamic mesh alive for the cloned visual parts.
-                g.live=mesh
+                -- Release the expensive, variable-size mesh before allocating the next group.
+                local cfg={CollisionFidelity=Enum.CollisionFidelity.Box,RenderFidelity=Enum.RenderFidelity.Precise}
+                local baked,part=pcall(function()
+                    local result,content=assets:CreateDataModelContentAsync(Content.fromObject(mesh))
+                    assert(result==Enum.CreateContentResult.Success and content,"Baking unavailable")
+                    return assert(assets:CreateMeshPartAsync(content,cfg))
+                end)
+                if baked then
+                    p=part modes.baked=modes.baked+1
+                else
+                    -- Stable API for clients without DataModelContent support.
+                    local fixed=assert(assets:CreateEditableMeshAsync(Content.fromObject(mesh),{FixedSize=true}),
+                        "Unable to compact "..g.name)
+                    pending=fixed
+                    p=assert(assets:CreateMeshPartAsync(Content.fromObject(fixed),cfg))
+                    live[#live+1]=fixed pending=nil
+                    modes.fixed=modes.fixed+1
+                end
+                mesh:Destroy() scratch=nil
             end
+            loading=p
             p.Name=g.name
             p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false
             p.Size=vector(g.size,U)
@@ -53,16 +73,28 @@ function M.new(pack,surfaces)
                 local tex=surfaces[g.name=="Carbon" and "Weave" or "Slick"]
                 if tex then pcall(function() p.TextureContent=tex end) end
             end
-            templates[g.name]=p
+            templates[g.name]=p loading=nil
         end
     end)
     if not ok then
+        if loading then loading:Destroy() end
         for _,p in pairs(templates) do p:Destroy() end
-        for _,g in ipairs(data) do if g.live then g.live:Destroy() end end
-        warn("Formula22 mesh unavailable; primitive fallback active: "..tostring(err))
+        if scratch then scratch:Destroy() end
+        if pending then pending:Destroy() end
+        for _,mesh in ipairs(live) do mesh:Destroy() end
+        warn("Formula mesh preparation failed; fallback active: "..tostring(err))
         return nil
     end
+    print(string.format("Formula mesh ready: %d baked, %d fixed-size, %d imported",modes.baked,modes.fixed,modes.imported))
     return {
+        -- Retain compact content for references shared by all cars.
+        live=live,templates=templates,modes=modes,
+        applySurfaces=function(self,surfaces)
+            for _,name in ipairs({"Carbon","TireF","TireR"}) do
+                local tex=surfaces[name=="Carbon" and "Weave" or "Slick"]
+                if tex then pcall(function() templates[name].TextureContent=tex end) end
+            end
+        end,
         build=function(self,scene,d,spec)
             local team=spec or {name="PHILAMENT",number="01",color=base.Paint,trim=base.Trim,accent=base.Accent}
             local function model(name)

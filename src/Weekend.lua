@@ -84,14 +84,26 @@ function W.conditions(a,c,s,dt,travel)
     end
 end
 function W.enter(a,lap,p,s)
-    if not (a.rules or a.practice) or a.mode==7 or a.pitRun or a.servicedLap==lap.lap or (not a.practice and lap.lap>=a.laps) then return false end
-    if lap.index<lap.gateCount-3 or p.X< -118 or p.X> -99 or p.Z<9.8 or p.Z>13.45 or math.cos(s.heading)<.79 or s.reversing then return false end
-    if s.speed>100/3.6 then a.penalty="PIT ENTRY  /  BRAKE BELOW 100" return false end
+    if a.drill or not (a.rules or a.practice) or a.mode==7 or a.pitRun or a.servicedLap==lap.lap or (not a.practice and lap.lap>=a.laps) then return false end
+    -- Capture only once the car's centre is fully in the marked entry lane.
+    -- The upstream divider begins at -86m; the autopilot aligns before it.
+    if lap.index<lap.gateCount-4 or p.X< -125 or p.X> -90 or p.Z<10.0 or p.Z>13.0 or math.cos(s.heading)<.65 or s.reversing then return false end
+    local v0=max(0,s.speed)
+    local distance=-39-p.X
+    local limit=18
+    local rampDist=min(distance*.30,max(2,abs(v0*v0-limit*limit)/36))
+    local rampTime=2*rampDist/(v0+limit)
+    local stopDist=10
+    local cruiseDist=distance-rampDist-stopDist
+    local cruiseTime=cruiseDist/limit
+    local stopTime=2*stopDist/limit
+    local entry=rampTime+cruiseTime+stopTime
     local plan=a.service
     local duration=2.45-.12*a.profile.level[6]+(plan.fill and (a.fuelLimit-a.fuel)*.42 or 0)
         +(plan.repair and 2.25*a.damage or 0)
     if a.profile.perk==1 then duration=duration*.86 end
-    a.pitRun={x=p.X,z=p.Z,speed=s.speed,entry=(-39-p.X)/18,box=duration,
+    a.pitRun={x=p.X,z=p.Z,speed=v0,entry=entry,box=duration,
+        v0=v0,rampDist=rampDist,rampTime=rampTime,cruiseDist=cruiseDist,cruiseTime=cruiseTime,stopDist=stopDist,stopTime=stopTime,
         exit=4.4,t=0,phase="IN",tyre=plan.tyre,fill=plan.fill,repair=plan.repair}
     a.servicedLap=lap.lap
     a.stops=a.stops+1
@@ -114,12 +126,25 @@ function W.service(a,dt)
     local x,z,v,heading=-39,11.55,0,0
     local finished=false
     if t<p.entry then
-        local u=t/p.entry
-        local r=min(1,u/.7)
-        x=p.x+(-39-p.x)*(u+u*u-u*u*u)
+        local travel
+        if t<p.rampTime then
+            local u=t/p.rampTime
+            v=p.v0+(18-p.v0)*u
+            travel=(p.v0+v)*.5*t
+        elseif t<p.rampTime+p.cruiseTime then
+            v=18
+            travel=p.rampDist+18*(t-p.rampTime)
+        else
+            local rt=t-p.rampTime-p.cruiseTime
+            v=18*max(0,1-rt/p.stopTime)
+            travel=p.rampDist+p.cruiseDist+(18+v)*.5*rt
+        end
+        x=p.x+travel
+        -- Align in the opening before the divider; stay within the lane.
+        local alignment=p.z>=11.55 and 20 or min(16,max(5,-89-p.x))
+        local r=clamp(travel/alignment,0,1)
         z=p.z+(11.55-p.z)*smooth(r)
-        v=18*(1+2*u-3*u*u)
-        heading=math.atan2((11.55-p.z)*6*r*(1-r)/(.7*p.entry),v)
+        heading=math.atan2((11.55-p.z)*6*r*(1-r)/alignment,1)
     elseif t<p.entry+p.box then
         p.phase="BOX"
         p.fraction=(t-p.entry)/p.box

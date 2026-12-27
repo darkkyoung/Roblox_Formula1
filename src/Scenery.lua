@@ -204,10 +204,11 @@ function S.build(c,venue)
     for _,x in ipairs({-86,-18}) do
         at(start,9.05,.53,-x,.48,1.06,.26,"F3B737",nil,nil,"PitEnd")
     end
-    at(start,10.95,.016,118,3.07,.023,.36,"F4C54B",nil,nil,"PitEntry")
+    at(start,11.50,.016,125,3.0,.023,.36,"F4C54B",nil,nil,"PitEntry")
+    at(start,11.50,.016,90,3.0,.023,.36,"F4C54B",nil,nil,"PitEntry")
     at(start,10.95,.016,20,3.07,.023,.36,"F4C54B",nil,nil,"PitExit")
     local entry=at(start,12.1,3.25,119,4.0,1.05,.15,"142638",nil,nil,"PitSign")
-    panel(entry,"PIT   100",white)
+    panel(entry,"AUTO PIT",white)
     local endSign=at(start,12.1,3.25,-19,4.0,1.05,.15,"142638",nil,nil,"PitSign")
     panel(endSign,"EXIT",white)
     local signals=venue and venue.build(S,c,world,panel)

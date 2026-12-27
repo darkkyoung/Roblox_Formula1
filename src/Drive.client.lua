@@ -40,8 +40,12 @@ local rays=Instance.new("SunRaysEffect")
 rays.Name="Harbor rays" rays.Intensity=.025 rays.Spread=.66 rays.Parent=lighting
 local preview=workspace:FindFirstChild("StudioPreview")
 if preview then preview:Destroy() end
+-- Prioritize the car geometry over optional surface maps during allocation.
+local factory
+if Content then factory=get("MeshFactory").new(pack) end
 local Finishes=get("Finishes")
 local maps=Finishes.new()
+if factory then factory:applySurfaces(maps) end
 local road,_,surfaces,signals,venue=scene.build(c,get("Marina"))
 Finishes.apply(venue,maps)
 local crew=get("PitLane").new(scene,c,venue)
@@ -53,8 +57,6 @@ local guide,markings=get("TrackFX").new(scene,c,line)
 local samples=get("Samples")
 for k,v in pairs(get("SamplesB")) do samples[k]=v end
 local motor=get("Motor").new(get("AudioIds"),samples)
-local factory
-if Content then factory=get("MeshFactory").new(pack,maps) end
 local builder=factory or Body
 local function buildCar(spec)
     if factory then return builder:build(scene,d,spec) end
@@ -196,7 +198,9 @@ local function press(action,source)
         return
     end
     if phase=="grid" then
-        if action=="garage" then options.page=options.page=="race" and "garage" or "race" link.note=nil return end
+        if action=="garage" then options.page=options.page=="garage" and "race" or "garage" link.note=nil return end
+        if action=="setup" then options.page=options.page=="setup" and "race" or "setup" return end
+        if action=="home" then options.page="race" return end
         if action=="drills" then options.drills=not options.drills return end
         if action=="reduce" then options.reduce=not options.reduce return end
         if options.page=="garage" then
@@ -209,10 +213,10 @@ local function press(action,source)
         end
         if action=="event" then
             options.mode=W.nextMode(options.mode)
-            if options.mode==7 and c.id~=1 then changeRoute(1) end
+            if options.mode==7 and c.id~=1 then local page=options.page changeRoute(1) options.page=page end
             return
         elseif action=="track" then
-            if options.mode~=7 then changeRoute(c.id%3+1) end
+            if options.mode~=7 then local page=options.page changeRoute(c.id%3+1) options.page=page end
             return
         elseif options.mode==7 and (action=="tyre" or action=="weather" or action=="level" or action=="fuel") then return
         elseif action=="weather" then
@@ -276,7 +280,7 @@ changeRoute=function(id)
 end
 local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
     I="pitMenu",O="pause",Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
-    E="event",Q="track",K="garage",Y="fuel",N="weather",U="repair",V="reduce",J="perk",L="paint",
+    E="event",Q="track",K="garage",Tab="setup",Y="fuel",N="weather",U="repair",V="reduce",J="perk",L="paint",
     F="flying",One=15,Two=45,Three=90,G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
 input.InputBegan:Connect(function(t,processed)
     if t.UserInputType~=Enum.UserInputType.Keyboard then return end
@@ -402,6 +406,8 @@ local function simulate(dt)
         rig.s.firing=false
         rig.speed=0 rig.velocity=0 rig.s.speed=0 rig.s.rpm=3000 rig.s.gas=0
     elseif W.enter(a,lap,pos,rig.s) then
+        options.pitMenu=false
+        toast("AUTOMATIC PIT STOP",1.3)
         rig.s.firing=false rig.s.crash=nil rig.s.gas=0
         rig.s.wallLatch=nil rig.s.contactX=nil rig.s.contactZ=nil
     end
@@ -548,7 +554,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif rig.s.impact and rig.s.impact.kind=="car" and rig.s.impact.age<.32 then status="CAR CONTACT"
         elseif not rig.road or (rig.s.offroad or 0)>=.5 then status="OFF TRACK"
         elseif (phase=="race" or phase=="practice") and a.mode~=7 and lap.lap<a.laps and a.servicedLap~=lap.lap
-            and a.progress%c.length>c.length-230 then status="PIT ENTRY   •   100 KM/H"
+            and a.progress%c.length>c.length-230 then status="PIT ENTRY   •   AUTO SERVICE"
         elseif a.wear>=.8 then status="TYRES WORN   •   PIT"
         elseif a.rules and a.fuel<=.4 then status=lap.lap<a.laps and "LOW FUEL    /    BOX THIS LAP" or "LOW FUEL"
         elseif a.draft then status="SLIPSTREAM"
