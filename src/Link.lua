@@ -12,6 +12,7 @@ function Link.new(remote,player,career,callbacks)
         self.deadline=nil self.key=nil self.order=nil self.timer=0 self.slot=nil self.grid=nil
     end
     function self:clear()
+        if self.reserved then self:send("exit") return end
         self:send("cancel")
         self:resetRace()
         self.waiting=false self.room=nil self.entering=nil self.messages={}
@@ -19,7 +20,7 @@ function Link.new(remote,player,career,callbacks)
     function self:enter(cmd,...)
         if not remote then self.note="SERVER REQUIRED" return end
         if self.store=="CONNECTING" then self.note="CONNECTING..." return end
-        if self.room then return end
+        if self.room or self.transferring then return end
         self.entering=true self.invitation=nil self.note=nil
         self:send(cmd,...)
     end
@@ -63,7 +64,7 @@ function Link.new(remote,player,career,callbacks)
                 local social=game:GetService("SocialService")
                 assert(social:CanSendGameInviteAsync(player))
                 local options=Instance.new("ExperienceInviteOptions")
-                options.LaunchData="GP26/"..(game.JobId or "").."/"..room.id.."/"..room.route
+                options.LaunchData=room.epoch and ("GP27/"..room.id.."/"..room.epoch) or "GP26/"..(game.JobId or "").."/"..room.id.."/"..room.route
                 social:PromptGameInvite(player,options)
             end)
             self.prompting=nil
@@ -94,10 +95,14 @@ function Link.new(remote,player,career,callbacks)
             if cmd=="profile" then
                 self.data,self.store=key,x
                 if z then self.note=z end
+            elseif cmd=="transfer" then self.transferring=true self.note=key
+            elseif cmd=="transferFailed" then self.transferring=false self.note=key self.entering=nil
+            elseif cmd=="arriving" then self.reserved=true self.entering=true self.transferring=false
+            elseif cmd=="browser" then callbacks.browser()
             elseif cmd=="notice" then self.note=key
             elseif cmd=="board" then self.boards[key]={rows=x,source=z}
-            elseif cmd=="roster" then self.rooms,self.drivers=key,x
-            elseif cmd=="invite" then self.invitation={name=key,route=x,expires=z,id=h}
+            elseif cmd=="roster" then self.rooms,self.drivers,self.global=key,x,z
+            elseif cmd=="invite" then self.invitation={name=key,route=x,expires=z,id=h,epoch=v,needsPin=gates}
             elseif cmd=="room" and (self.entering or self.room) then
                 local changed=not self.room or self.room.route~=key.route
                 local returning=self.key~=nil
@@ -120,10 +125,10 @@ function Link.new(remote,player,career,callbacks)
                             th=0,steps=0,speed=0,stamp=key,seen=true,color=style[2],style=style})
                     end
                 end
-                callbacks.launch()
+                callbacks.launch(h)
             elseif cmd=="aborted" and self.key then self.aborted=true
             elseif cmd=="limits" and self.key then callbacks.limits(key)
-            elseif cmd=="unclassified" and self.key then self.room=nil self.messages={} callbacks.timeout("DNF   /   GATE SYNC")
+            elseif cmd=="unclassified" and self.key then if not self.reserved then self.room=nil self.messages={} end callbacks.timeout("DNF   /   GATE SYNC")
             elseif cmd=="timeout" and self.key then callbacks.timeout()
             elseif cmd=="order" and self.key then
                 local order={}

@@ -55,7 +55,8 @@ local crew=get("PitLane").new(scene,c,venue)
 local surfaceField=get("SurfaceField").new(surfaces)
 local wallField=get("WallField").new(c)
 local Line=get("RacingLine")
-local line=Line.new(c,get("LinePoints"),d)
+local lineData={get("LinePoints"),get("LinePoints2"),get("LinePoints3")}
+local line=Line.new(c,lineData[1],d)
 local guide,markings=get("TrackFX").new(scene,c,line)
 local samples=get("Samples")
 for k,v in pairs(get("SamplesB")) do samples[k]=v end
@@ -108,7 +109,7 @@ local function start(mode,keepRoom)
     lap.sectors=Splits.new(lap)
     if mode=="practice" then lap.best=best end
     local seat=mode=="lights" and options.mode==7 and link.grid
-    rig:reset(spawnFrame(seat and {x=seat.x,z=seat.z,dx=1,dz=0} or c.points[1]),true)
+    rig:reset(spawnFrame(seat and {x=seat.x,z=seat.z,dx=seat.dx or 1,dz=seat.dz or 0} or c.points[1]),true)
     previous=rig.root.Position/U
     if not keepRoom and (mode=="grid" or mode=="practice") then link:clear() end
     if mode=="grid" then options.page="race" end
@@ -137,7 +138,31 @@ local function start(mode,keepRoom)
     end
 end
 link=get("Link").new(remote,players.LocalPlayer,Career,{
-    launch=function() start("lights") end,
+    browser=function()
+        options.mode=7 options.page="live" link:send("roster")
+    end,
+    launch=function(rejoin)
+        start("lights")
+        if not rejoin then return end
+        local n=#c.gates
+        lap.index=rejoin.steps%n+1
+        lap.lap=math.floor(rejoin.steps/n)+1
+        lap.valid=false
+        local t=workspace:GetServerTimeNow()
+        lap.time=math.max(0,t-rejoin.lastLap)
+        a.elapsed=math.max(0,t-link.start)
+        a.progress=c.length*rejoin.steps/n
+        a.strikes=rejoin.strikes a.timePenalty=W.penalty(a.strikes)
+        for i,time in ipairs(rejoin.completed) do a.records[i]={time=time,valid=false,tint="FF5353"} end
+        for i=1,2 do if lap.index>lap.sectors.cuts[i] then lap.sectors.sector=i+1 end end
+        local car=rejoin.car
+        if car then
+            a.fuel,a.wear,a.damage,a.tyre,a.wet=car.fuel,car.wear,car.damage,car.tyre,car.wet
+            a.hard=car.tyre==1 a.service.tyre=car.tyre
+            rig.s.boost=car.boost
+        end
+        if t>=link.start then phase="race" lap.running=true end
+    end,
     room=function(q,changed,returning)
         options.mode=7
         if returning then start("grid",true) end
@@ -159,7 +184,7 @@ link=get("Link").new(remote,players.LocalPlayer,Career,{
     end end
 })
 options.link=link
-start("grid")
+start("grid",true)
 local function requestStart()
     if options.mode==7 then
         options.page="live"
@@ -209,6 +234,8 @@ local function canPause()
     return a and a.mode~=7 and (phase=="race" or phase=="practice" or phase=="lights")
 end
 local function press(action,source)
+    if link.transferring then return end
+    if action=="new" and link.reserved then link:send("exit") return end
     if type(action)=="function" then action() return end
     if phase=="finish" and a.mode==7 and action~="new" then
         if action=="race" then
@@ -239,7 +266,9 @@ local function press(action,source)
             local offer=link.invitation
             options.mode=7 options.page="live"
             link:send("roster")
-            link:enter("joinRoom",offer.id)
+            if offer.needsPin then
+                link.invitation=nil link.focusRoom=offer.id link.note="ENTER ROOM PIN"
+            else link:enter("joinRoom",offer.id,nil,offer.epoch) end
             return
         end
         if action=="home" then
@@ -354,7 +383,7 @@ changeRoute=function(id,keepRoom)
     crew=get("PitLane").new(scene,c,venue)
     surfaceField=get("SurfaceField").new(surfaces)
     wallField=get("WallField").new(c)
-    line=Line.new(c,get(id==1 and "LinePoints" or "LinePoints"..id),d)
+    line=Line.new(c,lineData[id],d)
     guide,markings=get("TrackFX").new(scene,c,line)
     rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]),surfaceField)
     rig.capacity=d.boostSeconds
@@ -486,7 +515,9 @@ local function simulate(dt)
     W.limits(a,lap.trackContact,dt)
     local valid,crossedAt=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,lap.trackContact)
     if crossedAt then
-        if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid),a.strikes,link.key) end
+        if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid),a.strikes,link.key,
+            a.mode==7 and link.reserved and {fuel=a.fuel,wear=a.wear,damage=a.damage,tyre=a.tyre,
+                wet=a.wet,boost=rig.s.boost} or nil) end
         Splits.advance(lap.sectors,gate,crossedAt,valid or (lap.lap==prior and lap.valid),a.bestSectors)
     end
     if lap.lap>prior then
@@ -708,3 +739,6 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         hud:update(rig,lap,{x=cf.Position.X/U,z=cf.Position.Z/U},status,a,phase,count,options)
     end
 end)
+
+-- Announce readiness only after the camera, route loader and HUD exist.
+link:send("boot")

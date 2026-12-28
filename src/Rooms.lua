@@ -4,13 +4,13 @@ Rooms.titles={"COASTAL SPRINT","ROOKIE CUP","PRO GRID","PIT CREW","LAST LAP","OP
 local function index(n,max)
     return type(n)=="number" and n>=1 and n<=max and n%1==0
 end
-function Rooms.new(users,member,remote,clock,launch)
+function Rooms.new(users,member,remote,clock,launch,changed)
     local api,rooms,nextId={},{},0
     local function send(p,...) if p.Parent then remote:FireClient(p,...) end end
     local function note(p,text) send(p,"notice",text) end
     local function summary(q)
         return {id=q.id,title=q.title,host=q.list[1].UserId,route=q.route,laps=q.laps,ai=q.ai,
-            weather=q.weather,count=#q.list,private=q.pin~="",racing=q.match~=nil}
+            weather=q.weather,epoch=q.epoch,count=#q.list,private=q.pin~="",racing=q.match~=nil}
     end
     function api.snapshot(q)
         local entries={}
@@ -58,23 +58,29 @@ function Rooms.new(users,member,remote,clock,launch)
             if q.channel then q.channel:Destroy() end
         elseif not q.match then api.refresh(q) end
     end
-    local function enter(p,q)
-        if not q or q.match or #q.list>=6 then note(p,"ROOM UNAVAILABLE") api.roster(p) return end
+    local function enter(p,q,resume)
+        if not q or (q.match and not resume) or #q.list>=6 then note(p,"ROOM UNAVAILABLE") api.roster(p) return end
         local u=users[p]
-        u.session=nil u.pass=nil
+        if not resume then u.session=nil end
+        u.pass=nil
         member[p]=q
         table.insert(q.list,p)
-        api.refresh(q)
+        if resume then
+            local state=summary(q)
+            state.entries=api.snapshot(q)
+            send(p,"room",state)
+        else api.refresh(q) end
         chat(q,p)
+        return q
     end
-    local function create(p,route,title,pin,laps,ai,weather)
+    local function create(p,route,title,pin,laps,ai,weather,cloud)
         if not index(route,3) or not index(title,#Rooms.titles) or not index(laps,3)
             or not index(weather,3) or type(ai)~="boolean" then return end
         if type(pin)~="string" or (pin~="" and not pin:match("^%d%d%d%d$")) then
             return note(p,"ENTER A 4-DIGIT ROOM PIN")
         end
         nextId=nextId+1
-        local q={id=nextId,list={},ready={},route=route,title=Rooms.titles[title],
+        local q={id=cloud and cloud.id or nextId,epoch=cloud and cloud.epoch,list={},ready={},route=route,title=Rooms.titles[title],
             pin=pin,laps=laps,weather=weather,ai=ai,sources={}}
         rooms[q.id]=q
         pcall(function()
@@ -95,7 +101,14 @@ function Rooms.new(users,member,remote,clock,launch)
             ch.Parent=service
             q.channel=ch
         end)
-        enter(p,q)
+        return enter(p,q)
+    end
+    function api.admit(p,r,resume)
+        if rooms[r.id] then return enter(p,rooms[r.id],resume) end
+        if not r.owner or r.racing then return end
+        for i,title in ipairs(Rooms.titles) do
+            if title==r.title then return create(p,r.route,i,r.pin,r.laps,r.ai,r.weather,r) end
+        end
     end
     function api.command(p,cmd,id,x,z,h,v,w)
         local u,q,t=users[p],member[p],clock()
@@ -147,6 +160,7 @@ function Rooms.new(users,member,remote,clock,launch)
                 else return end
                 q.ready={}
                 api.refresh(q)
+                if changed then changed(q) end
             elseif cmd=="launch" then
                 if #q.list<2 and not q.ai then return note(p,"INVITE A DRIVER OR ENABLE AI") end
                 for i=2,#q.list do

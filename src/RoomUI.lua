@@ -36,6 +36,7 @@ return function(panel,action,box,label,color,Career,W,c,titles)
     local note=txt(footer,164,0,460,54,"",16,orange,mono)
     local function leave()
         if q then
+            if link.reserved then link:send("exit") return end
             link:clear() link.note=nil link:send("roster") opt.preview=nil
         elseif draft then draft=nil link.note=nil
         else opt.closeRooms() end
@@ -117,7 +118,7 @@ return function(panel,action,box,label,color,Career,W,c,titles)
     local function join()
         if not current then create()
         elseif current.racing or current.count==6 then link.note="ROOM UNAVAILABLE"
-        else link:enter("joinRoom",current.id,pin.Text) end
+        else link:enter("joinRoom",current.id,pin.Text,current.epoch) end
     end
     local joinButton=btn(detail,15,264,348,53,"JOIN ROOM",join,true)
     joinButton.TextSize=19
@@ -212,7 +213,8 @@ return function(panel,action,box,label,color,Career,W,c,titles)
         elseif q and cmd=="fuel" then fuel()
         elseif q and cmd=="track" and q.host==link.id then link:send("setting",q.id,"route") end
     end
-    local previous,query
+    local previous,query,lastList,lastRoute,lastOpen
+    local filtered={}
     return root,function(options)
         opt=options link=opt.link q=link.room
         opt.liveAction=shortcuts
@@ -256,12 +258,19 @@ return function(panel,action,box,label,color,Career,W,c,titles)
             titleBtn.Text=titles[draft.title].."    ›"
             formSettings(draft,true) createMap(draft.route)
         else
-            local filtered={}
-            if search.Text~=query then query=search.Text page=1 selected=nil end
-            for _,r in ipairs(link.rooms) do
-                local key=string.format("#%03d %s %s",r.id,r.title,W.routes[r.route])
-                if (routeFilter==0 or r.route==routeFilter) and (not onlyOpen or not r.private and not r.racing and r.count<6)
-                    and key:find(query:upper(),1,true) then filtered[#filtered+1]=r end
+            if link.focusRoom then
+                search.Text="#"..link.focusRoom
+                link.focusRoom=nil routeFilter=0 onlyOpen=false
+            end
+            if search.Text~=query or lastList~=link.rooms or lastRoute~=routeFilter or lastOpen~=onlyOpen then
+                if search.Text~=query then query=search.Text page=1 selected=nil end
+                lastList,lastRoute,lastOpen=link.rooms,routeFilter,onlyOpen
+                filtered={}
+                for _,r in ipairs(link.rooms) do
+                    local key=string.format("#%03d %s %s",r.id,r.title,W.routes[r.route])
+                    if (routeFilter==0 or r.route==routeFilter) and (not onlyOpen or not r.private and not r.racing and r.count<6)
+                        and key:find(query:upper(),1,true) then filtered[#filtered+1]=r end
+                end
             end
             local n=math.max(1,math.ceil(#filtered/5))
             page=math.min(page,n) pages.Text=page.." / "..n
@@ -298,7 +307,7 @@ return function(panel,action,box,label,color,Career,W,c,titles)
             info.Text=not current and "Open a room and invite friends" or (r.ai and "AI FILL ON" or "AI OFF").."    /    EQUAL SPEC"
             joinButton.Text=blocked and "UNAVAILABLE" or current and "JOIN ROOM   ›" or "CREATE ROOM   ›"
             joinButton.BackgroundColor3=color(blocked and "8299A5" or mint)
-            if note.Text=="" then note.Text="This server    /    Quick join opens a room if needed" end
+            if note.Text=="" then note.Text=link.global and "GLOBAL    /    Quick join or create a room" or "This server    /    Quick join opens a room if needed" end
         end
     end
 end

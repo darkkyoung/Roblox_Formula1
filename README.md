@@ -1,3 +1,13 @@
+# PHILAMENT · Breakwater GP 2.7.0
+
+**[Roblox Studio RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.7.0/dist/Formula-BreakwaterGP-v2.7.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.7.0/dist/Formula-BreakwaterGP-v2.7.0.zip) · [글로벌 매칭 테스트 방법](docs/24_BREAKWATER_V270.md) · [이전 v2.6.0](https://github.com/darkkyoung/Roblox_Formula1/tree/release-breakwater-v2.6.0)
+
+v2.6의 레이싱과 로비 화면을 유지하고, 같은 Place의 공개 서버들에서 방 검색·빠른 참가·초대를 공유한다. 한 방은 전용 서버 하나에서 진행한다. 다른 참가자가 남아 있으면 비정상 이탈 후 최대 60초 동안 재접속 가능하다.
+
+Studio에서는 로컬 매칭으로 실행한다. 글로벌 기능은 RBXLX를 테스트 경험의 시작 Place로 게시하고 서로 다른 공개 서버에서 확인한다. 실제 Roblox 서비스 연동은 실기 검증 전이다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.6.0
 
 **[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.6.0/dist/Formula-BreakwaterGP-v2.6.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.6.0/dist/Formula-BreakwaterGP-v2.6.0.zip) · [로비 및 테스트 가이드](docs/23_BREAKWATER_V260.md) · [이전 v2.5.0](https://github.com/darkkyoung/Roblox_Formula1/tree/release-breakwater-v2.5.0)

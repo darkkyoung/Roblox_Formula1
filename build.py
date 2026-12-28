@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v2.6.0"
+NAME = "Formula-BreakwaterGP-v2.7.0"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -17,7 +17,7 @@ subprocess.run([lua, 'tests/race.lua'], check=True)
 subprocess.run([lua, 'tests/line.lua'], check=True)
 subprocess.run([lua, 'tests/telemetry.lua'], check=True)
 subprocess.run([lua, 'tests/contacts.lua'], check=True)
-for suite in ('weekend','server','audio','regress21','presentation22','mesh_budget23','pit_auto23','limits222','presentation23','racing24'):
+for suite in ('weekend','server','global27','audio','regress21','presentation22','mesh_budget23','pit_auto23','limits222','presentation23','racing24'):
     subprocess.run([lua, f'tests/{suite}.lua'], check=True)
 # Replay against the preserved release rather than a second copy of its speed math.
 baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.6.1.rbxlx')
@@ -31,6 +31,12 @@ with tempfile.TemporaryDirectory() as directory:
     module = next(m for m in baseline.iter('Item') if m.findtext('Properties/string') == 'Race')
     race.write_text(module.findtext('Properties/ProtectedString'), encoding='utf-8')
     subprocess.run([lua, 'tests/field.lua', str(race)], check=True)
+# Keep the tested arcade physics, rig, track and race rules identical to 2.6.
+prior=ET.parse(OUT/'Formula-BreakwaterGP-v2.6.0.rbxlx')
+for name in ("Dynamics","Rig","Race","Weekend","Circuit","Stewards","SurfaceField","WallField","Hud","Body"):
+    original=next(item for item in prior.iter('Item') if item.findtext('Properties/string')==name)
+    assert original.findtext('Properties/ProtectedString')==Path('src',name+'.lua').read_text(encoding='utf-8'),name
+print('PASS | v2.6 physics, race rules, grid, surface, car and driving HUD source parity')
 root = ET.Element('roblox', version='4', attrib={'xmlns:xmime':'http://www.w3.org/2005/05/xmlmime',
     'xmlns:xsi':'http://www.w3.org/2001/XMLSchema-instance'})
 for tag in ('null','nil'):
@@ -106,7 +112,7 @@ preview=add(world,'Folder','StudioPreview')
 # Frozen starting grid for the editor. Play replaces this with the entire course and physical rig.
 with tempfile.TemporaryDirectory() as directory:
     table=Path(directory)/'scene.txt'
-    subprocess.run([lua,'tests/scene.lua',str(table),'live26'],check=True)
+    subprocess.run([lua,'tests/scene.lua',str(table),'live27'],check=True)
     subprocess.run([lua,'tests/scene.lua',str(table)],check=True)
     for line in table.read_text(encoding="utf-8").splitlines():
         values=line.split(maxsplit=23)
@@ -145,7 +151,7 @@ for path in Path('src').glob('*.lua'):
 assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
 assert len(list(parsed.findall(".//Item[@class='Part']")))>=90
 assert {"MeshData1","MeshData2","MeshData3","MeshData4","Materials","Wake","SamplesC","MeshFactory"} <= {m.findtext("Properties/string") for m in parsed.findall(".//Item[@class='ModuleScript']")}
-guide=Path('docs/23_BREAKWATER_V260.md')
+guide=Path('docs/24_BREAKWATER_V270.md')
 def archive(filename,entries):
     with zipfile.ZipFile(filename,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for name,data in entries.items():
@@ -159,7 +165,7 @@ def archive(filename,entries):
     print('PASS |',filename,filename.stat().st_size,'bytes')
 print('PASS |',place,place.stat().st_size,'bytes')
 assets={str(p):p.read_bytes() for p in (Path("assets/Formula23.blend"),Path("assets/Formula23.fbx"),Path("tools/install_meshes.lua"),Path("tools/model_formula.py"),Path("docs/Car-v23.jpg"),Path("docs/Car-v23-front.jpg"))}
-archive(OUT/'Breakwater-Cars-v2.6.0.zip',assets)
+archive(OUT/'Breakwater-Cars-v2.7.0.zip',assets)
 archive(OUT/(NAME+'.zip'),{place.name:place.read_bytes(),guide.name:guide.read_bytes(),
         **{str(p):p.read_bytes() for p in sorted(Path("audio").glob("*.ogg"))},
         **{str(p):p.read_bytes() for p in (Path("tools/audio_ids.json"),Path("tools/bind_audio.py"))},

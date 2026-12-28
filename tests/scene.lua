@@ -112,7 +112,7 @@ require=function(k)
     end
     return module
 end
-local liveRun=arg[2]=="live26" and dofile("tests/live26.lua")(services,event,widgets)
+local liveRun=(arg[2]=="live26" or arg[2]=="live27") and dofile("tests/"..arg[2]..".lua")(services,event,widgets)
 dofile("src/Lab.server.lua")
 dofile("src/Drive.client.lua")
 local function frames()

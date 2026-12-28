@@ -1,4 +1,4 @@
--- Progression and same-server, non-contact Grand Prix.
+-- Progression, global room transfers and non-contact Grand Prix.
 local players=game:GetService("Players")
 players.CharacterAutoLoads=false
 workspace.Gravity=9.81/.28
@@ -24,7 +24,7 @@ end
 local function notify(p,s,msg)
     if p.Parent then remote:FireClient(p,"profile",s.data,s.store and "CLOUD" or "SESSION",msg) end
 end
-local handle
+local handle,cloud
 local function join(p)
     if users[p] then return end
     local s={data=Career.fresh(),last=0,tokens=50,time=now()}
@@ -41,6 +41,7 @@ local function join(p)
     s.ready=true
     offer(p,s)
     notify(p,s)
+    if cloud then cloud.boot(p,s) end
     if s.pending then
         local request=s.pending
         s.pending=nil
@@ -96,6 +97,7 @@ local function classify(m,force)
     while m.pending[1] and (force or m.remaining==0 or m.pending[1].time<=now()-m.start) do
         local row=table.remove(m.pending,1)
         m.places=m.places+1
+        m.classified[m.places]=row
         broadcast(m,"place",row.id,m.places,row.time)
     end
 end
@@ -162,7 +164,7 @@ local function launch(q)
     raceID=raceID+1
     local start=now()+5
     local m={list=table.clone(q.list),room=q,start=start,remaining=#q.list,places=0,pending={},key=raceID,nextOrder=0}
-    matches[m]=true q.match=m
+    matches[m]=true q.match=m m.classified={} m.away={}
     local entries=rooms.snapshot(q)
     for i,p in ipairs(m.list) do
         local r=ticket(q.route,7,start)
@@ -188,9 +190,14 @@ local function launch(q)
             m.remaining=m.remaining+1
         end
     end
+    m.grid=entries
     broadcast(m,"start",start,entries,m.key)
 end
-rooms=require(pack:WaitForChild("Rooms")).new(users,waiting,remote,now,launch)
+local Rooms=require(pack:WaitForChild("Rooms"))
+local function sync(q) if cloud then cloud.sync(q) end end
+rooms=Rooms.new(users,waiting,remote,now,function(q)
+    if cloud then cloud.start(q,launch) else launch(q) end
+end,sync)
 local function reopen(m)
     if not matches[m] then return end
     matches[m]=nil
@@ -201,6 +208,7 @@ local function reopen(m)
         if u and u.session and u.session.match==m then u.session=nil end
     end
     rooms.refresh(q)
+    sync(q)
 end
 local function endCheck(m)
     if m.remaining>0 or m.closing then return end
@@ -209,14 +217,30 @@ local function endCheck(m)
     broadcast(m,"results",m.closing)
     task.delay(8,function() reopen(m) end)
 end
-local function leave(p,s)
+local function leave(p,s,lost)
+    local q=waiting[p]
     rooms.remove(p)
+    local hold=cloud and lost and q and #q.list>0 and not (s.session and s.session.complete)
+    if cloud and q then task.spawn(cloud.depart,p,q,hold==true) end
     local r=s.session
     s.session=nil
     if not r or not r.match then return end
     local m=r.match
     if #m.room.list==0 then matches[m]=nil return end
     if r.complete then return end
+    if hold and not m.closing then
+        m.away[p.UserId]=r
+        task.delay(60,function()
+            if matches[m] and not m.closing and m.away[p.UserId]==r then
+                m.away[p.UserId]=nil
+                m.remaining=m.remaining-1
+                broadcast(m,"left",p.UserId)
+                classify(m)
+                endCheck(m)
+            end
+        end)
+        return
+    end
     m.remaining=m.remaining-1
     if now()<m.start and m.remaining<2 then
         broadcast(m,"aborted")
@@ -227,6 +251,37 @@ local function leave(p,s)
     classify(m)
     endCheck(m)
 end
+-- The match clock and last accepted gate belong to the destination server.
+-- A reconnect restores the same ticket, never a new result or lap credit.
+local function restore(p,u,q)
+    local m=q and q.match
+    local r=m and m.away[p.UserId]
+    if not r or m.closing or r.complete then return end
+    m.away[p.UserId]=nil
+    m.list[r.slot]=p
+    u.session=r
+    r.valid=false
+    local c=r.track
+    local pt=c.sample(c.length*r.steps/#c.gates)
+    r.lastX,r.lastZ,r.time=pt.x,pt.z,math.max(m.start,now())
+    r.last=r.time r.credit=20
+    local driver=m.grid[r.slot]
+    driver.x,driver.z,driver.dx,driver.dz=pt.x,pt.z,pt.dx,pt.dz
+    local recovery={steps=r.steps,completed=r.completed or {},strikes=r.strikes or 0,car=r.car,
+        lastLap=r.lastLap or m.start}
+    return function()
+        remote:FireClient(p,"start",m.start,m.grid,m.key,recovery)
+        for i,row in ipairs(m.classified) do remote:FireClient(p,"place",row.id,i,row.time) end
+        for i,prior in ipairs(m.list) do
+            local other=users[prior] and users[prior].session
+            if not other or other.match~=m then
+                if not m.away[prior.UserId] then remote:FireClient(p,"left",prior.UserId) end
+            elseif other.complete then remote:FireClient(p,"flag",prior.UserId) end
+        end
+    end
+end
+cloud=require(pack:WaitForChild("GlobalRooms")).new(require(pack:WaitForChild("Directory")),
+    Rooms.titles,users,waiting,remote,persist,rooms.admit,restore)
 local function positions(m,t)
     if t<m.nextOrder then return end
     m.nextOrder=t+.16
@@ -255,7 +310,9 @@ handle=function(p,cmd,i,x,z,angle,v,token,delta,flags)
     if not u then return end
     local t=now()
     if cmd=="hello" then u.hello=true offer(p,u) end
+    if cmd=="boot" and cloud then u.boot=true cloud.boot(p,u) return end
     if not u.ready then
+        if cloud and cloud.reserved then return end
         if cmd=="begin" and validRoute(i) and finite(x) and x~=7 and W.available(x) then u.pending={i,x,t,gates={}}
         elseif cmd=="cancel" then u.pending=nil
         elseif cmd=="gate" and u.pending and #u.pending.gates<20 and finite(i) and finite(x) and finite(z) then
@@ -268,6 +325,7 @@ handle=function(p,cmd,i,x,z,angle,v,token,delta,flags)
     if u.tokens<1 then return end
     u.tokens=u.tokens-1
     local r=u.session
+    if cloud and cloud.command(p,u,cmd,i,x,z,angle,v,token) then return end
     if cmd=="hello" then notify(p,u)
     elseif cmd=="cancel" then leave(p,u)
     elseif cmd=="returnRoom" and r and r.match and r.match.closing then
@@ -280,7 +338,12 @@ handle=function(p,cmd,i,x,z,angle,v,token,delta,flags)
         for _,other in ipairs(m.room.list) do if not users[other].session.returned then return end end
         reopen(m)
     elseif cmd=="verify" and r and r.match and i==r.match.key and not r.complete then
-        leave(p,u)
+        if cloud then
+            r.complete=true
+            r.match.remaining=r.match.remaining-1
+            broadcast(r.match,"left",p.UserId)
+            endCheck(r.match)
+        else leave(p,u) end
         remote:FireClient(p,"unclassified")
 
     elseif cmd=="roster" and t>=(u.nextRoster or 0) then
@@ -339,6 +402,20 @@ handle=function(p,cmd,i,x,z,angle,v,token,delta,flags)
                 r.last=t
             end
             r.index=i%count+1 r.steps=r.steps+1
+            if r.match then
+                if i==count then
+                    r.completed=r.completed or {}
+                    table.insert(r.completed,t-(r.lastLap or r.start))
+                    r.lastLap=t
+                end
+                if type(delta)=="table" and finite(delta.fuel) and finite(delta.wear) and
+                    finite(delta.damage) and finite(delta.tyre) and finite(delta.boost) and finite(delta.wet) then
+                    r.car={fuel=math.clamp(delta.fuel,0,r.laps+.28),wear=math.clamp(delta.wear,0,1),
+                        damage=math.clamp(delta.damage,0,1),tyre=math.clamp(math.floor(delta.tyre),1,3),
+                        boost=i==count and Dynamics.boostSeconds or math.clamp(delta.boost,0,Dynamics.boostSeconds),
+                        wet=math.clamp(delta.wet,0,1)}
+                end
+            end
             if finite(v) and v%1==0 and v>(r.strikes or 0) and v<=elapsed/.35+1 then r.strikes=v end
             if r.match then
                 r.strikes=math.max(r.strikes or 0,r.limits.strikes)
@@ -371,11 +448,12 @@ remote.OnServerEvent:Connect(handle)
 players.PlayerAdded:Connect(join)
 players.PlayerRemoving:Connect(function(p)
     local s=users[p]
-    if s then leave(p,s) users[p]=nil persist(p,s) end
+    if s then leave(p,s,not s.travel) users[p]=nil persist(p,s) end
 end)
 remote.Parent=rs
 for _,p in ipairs(players:GetPlayers()) do task.spawn(join,p) end
 game:BindToClose(function()
+    if cloud then cloud.shutdown() end
     local active=0
     for p,s in pairs(users) do
         active=active+1
