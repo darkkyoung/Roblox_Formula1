@@ -1,5 +1,10 @@
 -- Exercise the real MeshFactory with a simulated client memory budget.
 -- This is not a Roblox engine or GPU benchmark.
+local expected=0
+for i=1,4 do
+    for _,g in ipairs(dofile("src/MeshData"..i..".lua")) do expected=expected+#g.t/3 end
+end
+assert(expected>0 and expected<=19500,"project mesh budget exceeded")
 local function run(kind)
     local cap,used,peak,active,peakDynamic=160000,0,0,0,0
     local scratchCount,parts,destroyed=0,0,0
@@ -77,9 +82,9 @@ local function run(kind)
         local c=part.content
         if c.opaque then count=count+c.triangles else assert(not c.object.dead) count=count+c.object.triangles end
     end
-    assert(count==18914)
+    assert(count==expected)
     if kind=="baked" then assert(report.modes.baked==12 and used==0 and peak==20000)
-    else assert(report.modes.fixed==12 and used==18914+12*16 and peak<40000) end
+    else assert(report.modes.fixed==12 and used==expected+12*16 and peak<40000) end
     report:applySurfaces({Weave="CARBON",Slick="TIRE"})
     assert(report.templates.Carbon.TextureContent=="CARBON")
     assert(report.templates.TireF.TextureContent=="TIRE")

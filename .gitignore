@@ -1,0 +1,9 @@
+# Local Studio working place and developer-only output
+/.local/
+/sourcemap.json
+/build-dev.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+*.blend1
+*.blend2
+__pycache__/

@@ -1,3 +1,14 @@
+# PHILAMENT · Breakwater GP — Rojo 개발 브랜치
+
+**[Windows 설치 및 연결 가이드](docs/25_ROJO_DEVELOPMENT.md)** · [고정된 v2.7 출시 파일](https://github.com/darkkyoung/Roblox_Formula1/tree/release-breakwater-v2.7.0)
+
+- `Start-Dev.cmd`: 기존 v2.7 기반 개발 파일 생성(최초 한 번) + Rojo 서버 실행
+- `Watch-Dev.cmd`: 선택적 GitHub 최신 커밋 자동 반영(깨끗한 작업 트리에 fast-forward만)
+- `Export-Model.cmd`: Blender 저장 파일을 런타임 메시 데이터로 변환
+- 기존 출시 브랜치와 주행/모델/UI 소스는 그대로. 개발 브랜치에서 소스 중심으로 작업한다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.7.0
 
 **[Roblox Studio RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.7.0/dist/Formula-BreakwaterGP-v2.7.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.7.0/dist/Formula-BreakwaterGP-v2.7.0.zip) · [글로벌 매칭 테스트 방법](docs/24_BREAKWATER_V270.md) · [이전 v2.6.0](https://github.com/darkkyoung/Roblox_Formula1/tree/release-breakwater-v2.6.0)

@@ -1,0 +1,160 @@
+{
+  "name": "PHILAMENT Breakwater GP - Development",
+  "servePort": 34872,
+  "tree": {
+    "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "DrivingLab": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": false,
+        "AudioIds": {
+          "$path": "src/AudioIds.lua"
+        },
+        "Body": {
+          "$path": "src/Body.lua"
+        },
+        "Career": {
+          "$path": "src/Career.lua"
+        },
+        "Circuit": {
+          "$path": "src/Circuit.lua"
+        },
+        "Directory": {
+          "$path": "src/Directory.lua"
+        },
+        "Dynamics": {
+          "$path": "src/Dynamics.lua"
+        },
+        "Finishes": {
+          "$path": "src/Finishes.lua"
+        },
+        "GlobalRooms": {
+          "$path": "src/GlobalRooms.lua"
+        },
+        "Hud": {
+          "$path": "src/Hud.lua"
+        },
+        "ImpactFX": {
+          "$path": "src/ImpactFX.lua"
+        },
+        "Intervals": {
+          "$path": "src/Intervals.lua"
+        },
+        "LinePoints": {
+          "$path": "src/LinePoints.lua"
+        },
+        "LinePoints2": {
+          "$path": "src/LinePoints2.lua"
+        },
+        "LinePoints3": {
+          "$path": "src/LinePoints3.lua"
+        },
+        "Link": {
+          "$path": "src/Link.lua"
+        },
+        "Marina": {
+          "$path": "src/Marina.lua"
+        },
+        "Materials": {
+          "$path": "src/Materials.lua"
+        },
+        "MeshData1": {
+          "$path": "src/MeshData1.lua"
+        },
+        "MeshData2": {
+          "$path": "src/MeshData2.lua"
+        },
+        "MeshData3": {
+          "$path": "src/MeshData3.lua"
+        },
+        "MeshData4": {
+          "$path": "src/MeshData4.lua"
+        },
+        "MeshFactory": {
+          "$path": "src/MeshFactory.lua"
+        },
+        "Motor": {
+          "$path": "src/Motor.lua"
+        },
+        "PitLane": {
+          "$path": "src/PitLane.lua"
+        },
+        "Race": {
+          "$path": "src/Race.lua"
+        },
+        "RacingLine": {
+          "$path": "src/RacingLine.lua"
+        },
+        "Rig": {
+          "$path": "src/Rig.lua"
+        },
+        "RoomUI": {
+          "$path": "src/RoomUI.lua"
+        },
+        "Rooms": {
+          "$path": "src/Rooms.lua"
+        },
+        "Samples": {
+          "$path": "src/Samples.lua"
+        },
+        "SamplesB": {
+          "$path": "src/SamplesB.lua"
+        },
+        "SamplesC": {
+          "$path": "src/SamplesC.lua"
+        },
+        "Scenery": {
+          "$path": "src/Scenery.lua"
+        },
+        "Splits": {
+          "$path": "src/Splits.lua"
+        },
+        "Stewards": {
+          "$path": "src/Stewards.lua"
+        },
+        "SurfaceField": {
+          "$path": "src/SurfaceField.lua"
+        },
+        "TrackFX": {
+          "$path": "src/TrackFX.lua"
+        },
+        "Traffic": {
+          "$path": "src/Traffic.lua"
+        },
+        "Wake": {
+          "$path": "src/Wake.lua"
+        },
+        "WallField": {
+          "$path": "src/WallField.lua"
+        },
+        "WeatherFX": {
+          "$path": "src/WeatherFX.lua"
+        },
+        "Weekend": {
+          "$path": "src/Weekend.lua"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "Lab": {
+        "$path": "src/Lab.server.lua"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "Drive": {
+          "$path": "src/Drive.client.lua"
+        }
+      }
+    }
+  }
+}
