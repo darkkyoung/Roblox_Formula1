@@ -92,7 +92,7 @@ local function toast(msg,seconds)
 end
 local missed,wrong=false,false
 local trialAngle=nil
-local function start(mode)
+local function start(mode,keepRoom)
     trialAngle=nil
     options.confirm=nil
     options.test=nil
@@ -110,7 +110,7 @@ local function start(mode)
     local seat=mode=="lights" and options.mode==7 and link.grid
     rig:reset(spawnFrame(seat and {x=seat.x,z=seat.z,dx=1,dz=0} or c.points[1]),true)
     previous=rig.root.Position/U
-    if mode=="grid" or mode=="practice" then link:clear() end
+    if not keepRoom and (mode=="grid" or mode=="practice") then link:clear() end
     if mode=="grid" then options.page="race" end
     a=Race.new(c,mode=="practice",options.hard,options.pro,line)
     W.setup(a,c,options,link.data)
@@ -138,8 +138,12 @@ local function start(mode)
 end
 link=get("Link").new(remote,players.LocalPlayer,Career,{
     launch=function() start("lights") end,
-    abort=function()
-        start("grid") options.page="live" link.note="START CANCELLED   /   RIVAL LEFT"
+    room=function(q,changed,returning)
+        options.mode=7
+        if returning then start("grid",true) end
+        if changed and c.id~=q.route then changeRoute(q.route,true) end
+        options.page="live"
+        if link.aborted then link.note="START CANCELLED   /   RIVAL LEFT" link.aborted=nil end
     end,
     limits=function(n)
         if a.mode==7 and n>a.strikes then
@@ -159,10 +163,7 @@ start("grid")
 local function requestStart()
     if options.mode==7 then
         options.page="live"
-        if not remote then link.note="SERVER REQUIRED" return end
-        if link.waiting then link:clear() return end
-        link.note=nil link.invitation=nil link.waiting=true
-        link:send("begin",c.id,7)
+        link:enter("quick",0)
     else
         start("lights")
     end
@@ -208,11 +209,20 @@ local function canPause()
     return a and a.mode~=7 and (phase=="race" or phase=="practice" or phase=="lights")
 end
 local function press(action,source)
+    if type(action)=="function" then action() return end
+    if phase=="finish" and a.mode==7 and action~="new" then
+        if action=="race" then
+            if link.returnAt then link:send("returnRoom")
+            elseif not link.room then start("grid") options.page="live"
+            else link.note="WAITING FOR FINISHERS" end
+        end
+        return
+    end
     if action=="new" then
         if options.mode==7 then options.mode=1 end
         start("grid") return
     end
-    if action=="pitMenu" then options.pitMenu=not options.pitMenu return end
+    if action=="pitMenu" and phase~="grid" then options.pitMenu=not options.pitMenu return end
     if action=="pause" and canPause() then
         options.paused=not options.paused
         held={}
@@ -226,31 +236,19 @@ local function press(action,source)
     end
     if phase=="grid" then
         if action=="accept" and link.invitation and not link.waiting then
-            local route=link.invitation.route
-            if c.id~=route then changeRoute(route) end
-            options.mode=7 requestStart() return
+            local offer=link.invitation
+            options.mode=7 options.page="live"
+            link:send("roster")
+            link:enter("joinRoom",offer.id)
+            return
         end
         if action=="home" then
-            if link.waiting then link:clear() end
+            if options.page=="live" then link:clear() end
             if options.mode==7 then options.mode=1 end
             options.page="race" options.confirm=nil link.note=nil return
         end
-        if action=="invite" then
-            if not link.waiting then requestStart() end
-            if link.waiting then link:invite(c.id) end
-            return
-        elseif action=="driver" then
-            options.driver=(options.driver or 1)%math.max(1,#link.drivers)+1 return
-        elseif action=="challenge" then
-            local who=link.drivers[options.driver or 1]
-            if who then
-                if not link.waiting then requestStart() end
-                if link.waiting then link:send("challenge",who.id) end
-            else link.note="NO AVAILABLE DRIVER" end
-            return
-        end
-        if link.waiting then
-            if action=="race" then link:clear() link.note=nil end
+        if options.page=="live" then
+            if options.liveAction then options.liveAction(action) end
             return
         end
         if action=="live" or action=="shop" or action=="ranking" then
@@ -269,15 +267,10 @@ local function press(action,source)
                 else options.confirm=idx end
             end
             return
-        elseif options.page=="live" or options.page=="ranking" then
+        elseif options.page=="ranking" then
             if action=="track" then
-                local page=options.page
-                changeRoute(c.id%3+1) options.page=page
-                if page=="ranking" then link:send("board",c.id) end
-            elseif options.page=="live" then
-                if action=="race" then requestStart()
-                elseif action=="tyre" then options.tyre=options.tyre==1 and 2 or 1 options.hard=options.tyre==1
-                elseif action=="fuel" then options.load=options.load%3+1 end
+                changeRoute(c.id%3+1) options.page="ranking"
+                link:send("board",c.id)
             end
             return
         end
@@ -340,13 +333,14 @@ local function press(action,source)
         held[source]=action
     end
 end
+options.closeRooms=function() press("home","back") end
 local mobile=input.TouchEnabled and not input.KeyboardEnabled
 local screen=get("WeatherFX").new(players.LocalPlayer,lighting,grade,mobile)
 local function makeHud()
-    return Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end,W,Career,get("Intervals"))
+    return Hud.new(c,players.LocalPlayer,mobile,function(t,action) press(action,t) end,W,Career,get("Intervals"),get("RoomUI"),get("Rooms").titles)
 end
 hud=makeHud()
-changeRoute=function(id)
+changeRoute=function(id,keepRoom)
     if phase~="grid" then return end
     venue:Destroy()
     if markings then markings:Destroy() end
@@ -366,7 +360,7 @@ changeRoute=function(id)
     rig.capacity=d.boostSeconds
     wake=Wake.new(rig.root)
     hud=makeHud()
-    start("grid")
+    start("grid",keepRoom)
 end
 -- Studio/CoreScripts may consume O as a camera shortcut, even if the
 -- ContextActionService binding succeeded. Keep both input paths active.
@@ -388,7 +382,7 @@ input.InputBegan:Connect(function(t,processed)
     if t.UserInputType~=Enum.UserInputType.Keyboard then return end
     local name=t.KeyCode.Name
     if name=="O" then keyboardPause()
-    elseif not processed then press(keys[name],name) end
+    elseif not processed and not input:GetFocusedTextBox() then press(keys[name],name) end
 end)
 input.InputEnded:Connect(function(t)
     if t.UserInputType==Enum.UserInputType.Keyboard then
@@ -572,7 +566,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     local renderDt=dt
     if options.paused then dt=0 end
     local cf=rig.root.CFrame
-    livery(phase=="grid" and options.page=="shop" and Career.finishes[options.confirm] or Career.style(link.data))
+    livery(phase=="grid" and link.room and options.previewPaint or phase=="grid" and options.page=="shop" and Career.finishes[options.confirm] or Career.style(link.data))
     draw(cf,rig.s,rig.wheels,rig.velocity,dt)
     crew(a.pitRun)
     if a.mode==7 then
@@ -664,6 +658,10 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         -- Leave the left side of the grid for setup controls, also at 4:3.
         aim=cf.Position+V(0,.30*U,0)+(front+side)*1.46*U
         target=math.clamp(math.deg(2*math.atan(.70/aspect)),42,95)
+        if options.page=="live" and link.room then
+            aim=cf.Position+V(0,.30*U,0)-(front+side)*1.52*U
+            target=math.clamp(math.deg(2*math.atan(.90/aspect)),49,95)
+        end
     end
     cam=workspace.CurrentCamera
     if not cam then return end

@@ -45,7 +45,7 @@ end
 local center=Enum.TextXAlignment.Center
 local right=Enum.TextXAlignment.Right
 local mono=Enum.Font.Code
-local function paddock(panel,action,Career,W,c,touch)
+local function paddock(panel,action,Career,W,c,touch,RoomUI,titles)
     local heavy=Enum.Font.GothamBlack
     local function page(name,title,height)
         local root=panel(22,0,356,height,0,.5,.035)
@@ -55,25 +55,7 @@ local function paddock(panel,action,Career,W,c,touch)
         action(root,269,12,68,30,"BACK","home").TextSize=12
         return root
     end
-    local live=page("LiveLobby","LIVE GRAND PRIX",495)
-    local state=label(live,21,48,318,21,"",14,mint,mono)
-    local route=action(live,20,76,316,36,"","track")
-    local tyre=action(live,20,119,154,32,"","tyre")
-    local fuel=action(live,182,119,154,32,"","fuel")
-    local seats={}
-    for i=1,6 do
-        local y=162+25*(i-1)
-        box(live,20,y,316,23,"233746",.5,3)
-        label(live,29,y,24,23,"0"..i,13,dim,mono)
-        seats[i]=label(live,61,y,261,23,"",14,white)
-    end
-    local queue=action(live,20,319,316,41,"","race",true)
-    local invite=action(live,20,368,316,33,"INVITE ROBLOX FRIENDS","invite")
-    local who=action(live,20,408,212,32,"","driver")
-    who.TextSize=13
-    local send=action(live,240,408,96,32,"INVITE","challenge")
-    local note=label(live,20,446,320,18,"",13,orange,mono)
-    label(live,20,466,320,15,"3 LAPS   /   EQUAL SPEC   /   NON-CONTACT",12,dim,mono)
+    local live,showRooms=RoomUI(panel,action,box,label,color,Career,W,c,titles)
     local offer=panel(22,-24,308,46,0,1,.04)
     offer.Name="JoinInvite"
     local accept=action(offer,4,4,300,38,"","accept",true)
@@ -120,25 +102,7 @@ local function paddock(panel,action,Career,W,c,touch)
         offer.Visible=grid and opt.page=="race" and pending~=nil and pending.expires>workspace:GetServerTimeNow()
         if offer.Visible then accept.Text="JOIN   "..trim(pending.name,10).."   /   "..W.routes[pending.route] end
         if live.Visible then
-            local n=link.waiting and #link.queue or link.counts[c.id] or 0
-            local remaining=link.deadline and math.max(0,math.ceil(link.deadline-workspace:GetServerTimeNow()))
-            state.Text=string.format("%d / 6    %s",n,remaining and "GRID IN "..remaining.."s" or link.waiting and "WAITING FOR RIVALS" or "SAME SERVER")
-            route.Text=c.title..(link.waiting and "    /    LOCKED" or "     ›")
-            tyre.Text=W.tyres[opt.tyre].." TYRES"
-            route.TextColor3=color(link.waiting and dim or white)
-            tyre.TextColor3=route.TextColor3 fuel.TextColor3=route.TextColor3
-            fuel.Text=W.loads[opt.load].." FUEL"
-            for i,seat in ipairs(seats) do
-                local entry=link.queue[i]
-                seat.Text=entry and (entry.id==link.id and "YOU" or trim(entry.name,16)) or (not link.waiting and i<=n and "QUEUED" or "—")
-                seat.TextColor3=color(entry and (entry.id==link.id and mint or white) or dim)
-            end
-            if (opt.driver or 1)>#link.drivers then opt.driver=1 end
-            local driver=link.drivers[opt.driver or 1]
-            who.Text=driver and trim(driver.name,15).."    ›" or "NO OTHER DRIVER"
-            send.TextColor3=color(driver and white or dim)
-            queue.Text=link.waiting and "CANCEL MATCHMAKING" or (touch and "READY" or "READY    [ENTER]")
-            note.Text=link.note or (link.online and "2 drivers to start   /   8s join window" or "CONNECTED SERVER REQUIRED")
+            showRooms(opt)
         elseif shop.Visible then
             balance.Text=link.data.coins.." CR    /    "..link.store
             for i,b in ipairs(items) do
@@ -174,7 +138,7 @@ local function paddock(panel,action,Career,W,c,touch)
         return live.Visible or shop.Visible or rank.Visible
     end
 end
-function Hud.new(c,player,touch,button,W,Career,Intervals)
+function Hud.new(c,player,touch,button,W,Career,Intervals,RoomUI,titles)
     local standings=Intervals.new(c)
     local g=Instance.new("ScreenGui")
     g.Name="Race Instruments"
@@ -210,7 +174,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         return b
     end
     local heavy=Enum.Font.GothamBlack
-    local updateLobby=paddock(panel,action,Career,W,c,touch)
+    local updateLobby=paddock(panel,action,Career,W,c,touch,RoomUI,titles)
     local home=panel(22,0,308,327,0,.5,.085)
     home.Name="MainMenu"
     box(home,0,9,4,309,orange,0,3)
@@ -308,7 +272,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
     for i=1,3 do times[i]=label(result,25,118+i*30,340,26,"",17,dim,mono) end
     local record=label(result,25,248,340,24,"",16,mint,mono)
     local prize=label(result,25,271,340,22,"",13,white,mono)
-    action(result,25,416,203,52,touch and "RACE AGAIN" or "RACE AGAIN    [ENTER]","race",true)
+    local again=action(result,25,416,203,52,touch and "RACE AGAIN" or "RACE AGAIN    [ENTER]","race",true)
     action(result,236,416,128,52,touch and "GRID" or "GRID    [X]","new")
     local lights=panel(0,0,312,96,.5,.19,.055)
     lights.Name="StartSequence"
@@ -487,7 +451,9 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             lastW,lastH=size.X,size.Y
             local scale=touch and math.clamp(math.min(size.X/1090,size.Y/730),.3,1.0)
                 or math.clamp(math.min(size.X/1450,size.Y/850),.35,.94)
-            for _,v in ipairs(scales) do v.Scale=scale end
+            for _,v in ipairs(scales) do
+                v.Scale=v.Parent.Name=="LiveLobby" and math.min(1.45,(size.X-22)/1040,(size.Y-68)/550) or scale
+            end
             local edge=touch and 9 or 18
             top.Position=UDim2.new(0,edge,0,edge)
             title.Position=UDim2.new(0,edge,0,edge+115*scale)
@@ -601,6 +567,9 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             return
         end
         if result.Visible then
+            again.Text=a.mode==7 and (not link.room and "LOBBY" or link.returnAt and
+                ("RETURN   /   "..math.max(0,math.ceil(link.returnAt-workspace:GetServerTimeNow())).."s") or "WAITING FOR FIELD")
+                or (touch and "RACE AGAIN" or "RACE AGAIN    [ENTER]")
             local age=a.finishAge or 0
             if ribbon.Visible then
                 local slide=math.max(0,1-age/.21,(age-1.40)/.25)

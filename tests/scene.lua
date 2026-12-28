@@ -112,7 +112,7 @@ require=function(k)
     end
     return module
 end
-local liveRun=arg[2]=="live25" and dofile("tests/live25.lua")(services,event)
+local liveRun=arg[2]=="live26" and dofile("tests/live26.lua")(services,event,widgets)
 dofile("src/Lab.server.lua")
 dofile("src/Drive.client.lua")
 local function frames()
@@ -285,7 +285,7 @@ do
         layout(1024,768) layout(1430,690)
         key("X",true) frames()
     end
-    print("PASS | lobby navigation, shop, rankings, live queue, separate setup")
+    print("PASS | lobby navigation, shop, rankings, room browser, separate setup")
 end
 key("T",true) key("B",true) key("Return",true) frames()
 assert(not session.hard and session.pro and #session.bots==5)

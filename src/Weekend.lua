@@ -26,9 +26,13 @@ function W.setup(a,c,opt,profile)
     a.title=a.practice and "PRACTICE" or rule.name
     a.forecast=opt.weather
     if mode==6 then a.forecast=c.id end
-    if mode==7 then a.forecast=1 end
+    if mode==7 then
+        local room=opt.link and opt.link.room
+        a.laps=room and room.laps or 3
+        a.forecast=room and room.weather or 1
+    end
     a.tyre=opt.tyre
-    a.fuelLimit=rule.laps+0.28
+    a.fuelLimit=a.laps+0.28
     a.fuel=({a.fuelLimit,min(a.fuelLimit,1.88),1.12})[opt.load]
     a.damage,a.wet,a.clock,a.cut=0,a.forecast==3 and 1 or 0,13.5,1
     a.service={tyre=a.forecast==2 and 3 or opt.tyre,fill=true,repair=true}

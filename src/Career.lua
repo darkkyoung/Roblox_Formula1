@@ -70,14 +70,16 @@ function C.act(p,cmd,i)
     end
     return false,"INVALID"
 end
-function C.reward(p,route,mode,elapsed,valid)
+function C.reward(p,route,mode,elapsed,valid,liveLaps,weather)
     local par=({59.5,51,57.5})[route]
     local laps=({3,1,2,3,1,3,3})[mode]
+    if mode==7 and liveLaps then laps=liveLaps end
     local lap=elapsed/laps
     local key=C.bestKey(route,mode)
+    if mode==7 and (laps~=3 or (weather or 1)~=1) then key=route.."-custom-"..laps.."-"..(weather or 1) end
     local grade=C.grade(p)
     local target=C.target(route,mode)
-    local contract=target and valid and elapsed<=target and (not p.best[key] or p.best[key]>target)
+    local contract=(mode~=7 or key==C.bestKey(route,mode)) and target and valid and elapsed<=target and (not p.best[key] or p.best[key]>target)
     local reward=math.floor(90+laps*60+math.max(0,par+6-lap)*6)
     local points=20+laps*9
     if valid and (not p.best[key] or elapsed<p.best[key]) then

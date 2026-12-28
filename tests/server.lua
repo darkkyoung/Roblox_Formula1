@@ -33,9 +33,9 @@ local remote={OnServerEvent=signal()}
 function remote:FireClient(p,cmd,...) p[cmd]={...} p.messages=p.messages+1 end
 Instance={new=function(cls) assert(cls=="RemoteEvent") return remote end}
 require=function(k) return dofile("src/"..k..".lua") end
-local scheduled={}
+local scheduled,loops={},{}
 task={
-    spawn=function(fn,...) local co=coroutine.create(fn) assert(coroutine.resume(co,...)) end,
+    spawn=function(fn,...) local co=coroutine.create(fn) local ok,err=coroutine.resume(co,...) assert(ok,err) if coroutine.status(co)=="suspended" then table.insert(loops,co) end end,
     wait=coroutine.yield,
     delay=function(dt,fn) scheduled[#scheduled+1]=fn end
 }
@@ -51,9 +51,17 @@ local C=require("Circuit")
 assert(p.profile[2]=="CLOUD")
 send(p,"part",1) send(p,"part",1) send(p,"part",-1)
 assert(p.profile[1].coins==640 and p.profile[1].level[1]==1)
-send(p,"begin",1,7) send(q,"begin",1,7)
-now=now+8
-for _,f in ipairs(scheduled) do f() end
+local function create(driver,route,pin,laps,ai,weather)
+    send(driver,"create",route,1,pin or "",laps or 3,ai or false,weather or 1)
+    return driver.room[1].id
+end
+local function pair(driver,guest)
+    local id=create(driver,1)
+    send(guest,"joinRoom",id)
+    send(guest,"ready",id,true)
+    send(driver,"launch",id)
+end
+pair(p,q)
 assert(p.start[1]==q.start[1] and #p.start[2]==2)
 now=p.start[1]
 local a=C.gates[1]
@@ -79,6 +87,7 @@ print("PASS | ordered ranking limits clean results, roundtrip ms")
 local xp=db.u17.xp
 send(p,"gate",#C.gates,0,0,true)
 assert(db.u17.xp==xp)
+send(p,"cancel") send(q,"cancel")
 send(p,"part",2)
 players.PlayerRemoving.call(p)
 local back=player(17)
@@ -117,9 +126,7 @@ function remote:FireClient(who,cmd,...)
     if cmd=="place" and who==second then results[#results+1]={...} end
     fire(self,who,cmd,...)
 end
-send(first,"begin",1,7) send(second,"begin",1,7)
-now=now+8
-scheduled[#scheduled]()
+pair(first,second)
 now=first.start[1]
 for lap=1,3 do for i,g in ipairs(C.gates) do
     now=now+.85
@@ -137,7 +144,7 @@ end end
 assert(#results==2 and results[1][1]==72 and results[2][1]==71 and results[2][2]==2)
 assert(math.abs(results[2][3]-results[1][3]-2)<.0001)
 now=now+3.1
-scheduled[#scheduled]()
+scheduled[#scheduled-1]()
 assert(#results==2)
 print("PASS | live corrected order, monotone strikes, no duplicate delayed place")
 
@@ -145,24 +152,36 @@ print("PASS | live corrected order, monotone strikes, no duplicate delayed place
 local group={}
 for i=1,8 do group[i]=player(110+i) end
 local host,guest,alternate=group[1],group[2],group[7]
-send(host,"begin",2,7)
+local private=create(host,2,"0701")
+send(guest,"roster")
+for _,item in ipairs(guest.roster[1]) do assert(not item.pin and not item.entries) end
+send(guest,"joinRoom",private,"0000")
+assert(guest.notice[1]=="INCORRECT ROOM PIN" and not guest.room)
+now=now+3
 send(host,"challenge",guest.UserId)
-assert(guest.invite[1]==host.DisplayName and guest.invite[2]==2)
-send(alternate,"begin",3,7)
-send(guest,"begin",2,7)
-local stale=scheduled[#scheduled]
-send(guest,"cancel")
-now=now+8
-stale()
-assert(not host.start and not guest.start and not alternate.start)
-send(guest,"begin",2,7)
-now=now+8
-scheduled[#scheduled]()
+assert(guest.invite[1]==host.DisplayName and guest.invite[4]==private)
+send(alternate,"quick",2)
+assert(alternate.room[1].id~=private and alternate.room[1].route==2)
+send(guest,"joinRoom",private)
+send(guest,"setting",private,"laps")
+send(guest,"launch",private)
+send(host,"launch",private)
+assert(not host.start and host.room[1].laps==3 and #host.room[1].entries==2)
+send(guest,"ready",private,true)
+send(host,"setting",private,"route")
+send(host,"launch",private)
+assert(not host.start and guest.room[1].route==3 and not guest.room[1].entries[2].ready)
+send(guest,"ready",private,true)
+send(host,"launch",private)
 assert(#host.start[2]==2 and not alternate.start)
 send(guest,"cancel")
-assert(host.aborted)
-send(alternate,"cancel")
-for i=1,6 do send(group[i],"begin",3,7) end
+assert(host.aborted and host.room[1].count==1)
+send(alternate,"cancel") send(host,"cancel")
+local six=create(host,3)
+for i=2,6 do send(group[i],"quick",3) send(group[i],"ready",six,true) end
+send(alternate,"joinRoom",six)
+assert(alternate.notice[1]=="ROOM UNAVAILABLE")
+send(host,"launch",six)
 local match=host.start
 assert(#match[2]==6)
 local slots={}
@@ -199,7 +218,7 @@ send(host,"finish",1)
 assert(host.profile[1].coins==oldCoins-350 and host.profile[1].paint==7)
 print("PASS | per-course matching, invitation, cancellation, countdown abort, 6 slots, 5 classified + DNF, ranking and shop")
 
-local invited={UserId=300,Parent=true,messages=0,DisplayName="Friend",GetJoinData=function() return {LaunchData="BreakwaterGP25-2"} end}
+local invited={UserId=300,Parent=true,messages=0,DisplayName="Friend",GetJoinData=function() return {LaunchData="GP26//42/2"} end}
 players.PlayerAdded.call(invited)
 send(invited,"hello")
 assert(invited.invite[2]==2)
@@ -211,3 +230,51 @@ assert(checks(sample,-105,11,0,0))
 sample.steps=3*#C.gates-3
 assert(not checks(sample,-105,11,0,0))
 print("PASS | server-side invite routing, legal partial contact, exclusion and pit window")
+
+data.GetAsync=function(self,key) return db[key] end
+local s1,s2,s3,s4=player(700),player(701),player(702),player(703)
+local a1=create(s1,1,"0987",1,false,2)
+send(s2,"joinRoom",a1,"0987")
+send(s1,"cancel")
+assert(s2.room[1].host==s2.UserId)
+send(s1,"joinRoom",a1,"0987")
+send(s1,"ready",a1,true)
+local a2=create(s3,1)
+send(s4,"quick",1)
+assert(s4.room[1].id==a2)
+send(s4,"ready",a2,true)
+send(s2,"launch",a1) send(s3,"launch",a2)
+assert(s2.start[3]~=s3.start[3])
+now=s1.start[1]
+for i,g in ipairs(C.gates) do
+    now=now+.85
+    for _,driver in ipairs({s1,s2}) do
+        send(driver,"pose",0,g.x,g.z,math.atan2(g.dz,g.dx),44,driver.start[3],0,0)
+        send(driver,"gate",i,g.x,g.z,true,0,driver.start[3])
+    end
+end
+assert(not s3.pose and not s3.place and s1.results and not db.u700.best["1-live3"] and db.u700.best["1-custom-1-2"])
+send(s2,"returnRoom") send(s1,"returnRoom")
+assert(s1.room[1].id==a1 and s1.room[1].count==2 and not s1.room[1].entries[2].ready)
+local old=s1.start[3]
+send(s1,"ready",a1,true) send(s2,"launch",a1)
+assert(s2.start[3]~=old)
+scheduled[#scheduled]()
+send(s1,"cancel") assert(s2.aborted)
+print("PASS | PIN, title/seat privacy, quick join, takeover, same-track isolation, rematch, custom record separation")
+local human=player(1000)
+local a3=create(human,3,"",1,true,1)
+send(human,"launch",a3)
+assert(#human.start[2]==6)
+now=human.start[1]
+local function tick()
+    local ok,e=coroutine.resume(loops[2])
+    assert(ok,e)
+end
+for i=1,130*15 do now=now+1/15 tick() end
+assert(human.pose and human.place and human.place[2]==5 and not human.results)
+now=now+430 tick()
+assert(human.timeout and human.results)
+scheduled[#scheduled]()
+assert(human.room[1].host==1000 and human.room[1].count==1)
+print("PASS | five server AI finish, deadline DNF, auto-return to original room")

@@ -1,3 +1,13 @@
+# PHILAMENT · Breakwater GP 2.6.0
+
+**[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.6.0/dist/Formula-BreakwaterGP-v2.6.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.6.0/dist/Formula-BreakwaterGP-v2.6.0.zip) · [로비 및 테스트 가이드](docs/23_BREAKWATER_V260.md) · [이전 v2.5.0](https://github.com/darkkyoung/Roblox_Formula1/tree/release-breakwater-v2.5.0)
+
+MULTIPLAYER → QUICK JOIN 또는 CREATE ROOM. 같은 서버에서 공개방과 PIN 방을 만들고, 최대 6대가 참가한다. 방장이 코스·랩·날씨·AI 충원을 정하고 참가자가 준비하면 출발한다. 경기 종료 후 같은 방에서 다시 달릴 수 있다.
+
+혼자라면 AI FILL을 켜고 START RACE. 두 창을 사용하면 한쪽에서 공개방을 만들고 다른 쪽에서 JOIN ROOM → READY를 누른다. 실서버 초대 및 채팅은 실기 검증이 필요하다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.5.0
 
 **[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.5.0/dist/Formula-BreakwaterGP-v2.5.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.5.0/dist/Formula-BreakwaterGP-v2.5.0.zip) · [Blender 및 FBX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.5.0/dist/Breakwater-Cars-v2.5.0.zip) · [경기 규칙과 실행 방법](docs/22_BREAKWATER_V250.md)

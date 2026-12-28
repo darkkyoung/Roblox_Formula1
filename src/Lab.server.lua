@@ -17,7 +17,7 @@ remote.Name="Tour"
 local now=function() return workspace:GetServerTimeNow() end
 local function offer(p,s)
     if s.hello and s.ready and s.invited then
-        remote:FireClient(p,"invite","FRIEND",s.invited,now()+120)
+        remote:FireClient(p,"invite","FRIEND",s.invited,now()+120,s.invitedRoom)
         s.invited=nil
     end
 end
@@ -30,7 +30,9 @@ local function join(p)
     local s={data=Career.fresh(),last=0,tokens=50,time=now()}
     users[p]=s
     pcall(function()
-        s.invited=tonumber((p:GetJoinData().LaunchData or ""):match("^BreakwaterGP25%-([123])$"))
+        local data=p:GetJoinData().LaunchData or ""
+        local job,id,route=data:match("^GP26/([^/]*)/(%d+)/([123])$")
+        if job and job==(game.JobId or "") then s.invitedRoom=tonumber(id) s.invited=tonumber(route) end
     end)
     local ok,result=pcall(function() return db:GetAsync("u"..p.UserId) end)
     if users[p]~=s then return end
@@ -149,82 +151,81 @@ local function ticket(route,mode,start)
         time=start,lastX=0,lastZ=0,valid=true,laps=W.events[mode].laps,
         limits={rules=true,elapsed=0,strikes=0,timePenalty=0,cleanTime=0}}
 end
-local queues={{list={}},{list={}},{list={}}}
-local function roster(p)
-    local counts,drivers={},{ }
-    for i,q in ipairs(queues) do counts[i]=#q.list end
-    for who,u in pairs(users) do
-        if who~=p and u.ready and (not u.session or u.session.complete) then
-            table.insert(drivers,{id=who.UserId,name=who.DisplayName,route=waiting[who]})
-        end
-    end
-    table.sort(drivers,function(a,b) return a.id<b.id end)
-    remote:FireClient(p,"roster",counts,drivers)
+local Race=require(pack:WaitForChild("Race"))
+local Line=require(pack:WaitForChild("RacingLine"))
+local lines={}
+for i,c in ipairs(tracks) do
+    lines[i]=Line.new(c,require(pack:WaitForChild(i==1 and "LinePoints" or "LinePoints"..i)),Dynamics)
 end
-local function snapshot(q)
-    local entries={}
-    for i,p in ipairs(q.list) do entries[i]={id=p.UserId,name=p.DisplayName,paint=users[p].data.paint} end
-    return entries
-end
-local function refresh(q)
-    local entries=snapshot(q)
-    for _,who in ipairs(q.list) do remote:FireClient(who,"queued",entries,q.deadline) end
-end
-local raceID=0
-local function launch(route,q)
-    if queues[route]~=q or #q.list<2 then return end
-    queues[route]={list={}}
+local raceID,rooms=0
+local function launch(q)
     raceID=raceID+1
     local start=now()+5
-    local m={list=q.list,start=start,remaining=#q.list,places=0,pending={},key=raceID,nextOrder=0}
-    matches[m]=true
-    local entries=snapshot(q)
+    local m={list=table.clone(q.list),room=q,start=start,remaining=#q.list,places=0,pending={},key=raceID,nextOrder=0}
+    matches[m]=true q.match=m
+    local entries=rooms.snapshot(q)
     for i,p in ipairs(m.list) do
-        local r=ticket(route,7,start)
-        r.match=m r.slot=i
+        local r=ticket(q.route,7,start)
+        r.match=m r.slot=i r.laps=q.laps
         r.lastX,r.lastZ=Stewards.grid(i)
         entries[i].x,entries[i].z=r.lastX,r.lastZ
-        users[p].session=r waiting[p]=nil
+        users[p].session=r
+    end
+    if q.ai and #entries<6 then
+        local c=tracks[q.route]
+        local sim=Race.new(c,false,true,true,lines[q.route])
+        W.setup(sim,c,{mode=1,weather=q.weather,tyre=1,load=1},Career.fresh())
+        sim.laps=q.laps
+        m.sim,m.course=sim,c
+        for i=6-#entries+1,5 do sim.bots[i]=nil end
+        for i,b in ipairs(sim.bots) do
+            local slot=#entries+1
+            b.progress,b.lane=Stewards.grid(slot)
+            b.p=Race.offset(c,b.progress,b.lane)
+            b.id,b.slot=-1000000-i,slot
+            b.fuel=q.laps+.28
+            entries[slot]={id=b.id,name="AI "..b.spec.name,paint=(i+1)%6+1,x=b.progress,z=b.lane}
+            m.remaining=m.remaining+1
+        end
     end
     broadcast(m,"start",start,entries,m.key)
 end
-local function joinQueue(p,route)
-    local q=queues[route]
-    table.insert(q.list,p)
-    waiting[p]=route
-    if #q.list==2 then
-        local stamp=now()+8
-        q.deadline=stamp
-        task.delay(8,function() if q.deadline==stamp then launch(route,q) end end)
+rooms=require(pack:WaitForChild("Rooms")).new(users,waiting,remote,now,launch)
+local function reopen(m)
+    if not matches[m] then return end
+    matches[m]=nil
+    local q=m.room
+    q.match=nil q.ready={}
+    for _,p in ipairs(q.list) do
+        local u=users[p]
+        if u and u.session and u.session.match==m then u.session=nil end
     end
-    refresh(q)
-    if #q.list==6 then launch(route,q) end
+    rooms.refresh(q)
+end
+local function endCheck(m)
+    if m.remaining>0 or m.closing then return end
+    classify(m,true)
+    m.closing=now()+8
+    broadcast(m,"results",m.closing)
+    task.delay(8,function() reopen(m) end)
 end
 local function leave(p,s)
-    local route=waiting[p]
-    if route then
-        waiting[p]=nil
-        local q=queues[route]
-        for i,v in ipairs(q.list) do if p==v then table.remove(q.list,i) break end end
-        if #q.list<2 then q.deadline=nil end
-        refresh(q)
-    end
+    rooms.remove(p)
     local r=s.session
     s.session=nil
-    if not r or not r.match or r.complete then return end
+    if not r or not r.match then return end
     local m=r.match
+    if #m.room.list==0 then matches[m]=nil return end
+    if r.complete then return end
     m.remaining=m.remaining-1
     if now()<m.start and m.remaining<2 then
         broadcast(m,"aborted")
-        for _,other in ipairs(m.list) do
-            local u=users[other]
-            if u and u.session and u.session.match==m then u.session=nil end
-        end
-        matches[m]=nil
+        reopen(m)
         return
     end
     broadcast(m,"left",p.UserId)
     classify(m)
+    endCheck(m)
 end
 local function positions(m,t)
     if t<m.nextOrder then return end
@@ -234,6 +235,11 @@ local function positions(m,t)
         local r=users[who] and users[who].session
         if r and r.match==m then
             table.insert(rows,{id=who.UserId,d=r.complete and r.track.length*r.laps or Stewards.distance(r),slot=r.slot})
+        end
+    end
+    if m.sim then
+        for _,b in ipairs(m.sim.bots) do
+            table.insert(rows,{id=b.id,d=math.min(m.course.length*m.sim.laps,b.progress),slot=b.slot})
         end
     end
     table.sort(rows,function(a,b)
@@ -250,7 +256,7 @@ handle=function(p,cmd,i,x,z,angle,v,token,delta,flags)
     local t=now()
     if cmd=="hello" then u.hello=true offer(p,u) end
     if not u.ready then
-        if cmd=="begin" and validRoute(i) and finite(x) and W.available(x) then u.pending={i,x,t,gates={}}
+        if cmd=="begin" and validRoute(i) and finite(x) and x~=7 and W.available(x) then u.pending={i,x,t,gates={}}
         elseif cmd=="cancel" then u.pending=nil
         elseif cmd=="gate" and u.pending and #u.pending.gates<20 and finite(i) and finite(x) and finite(z) then
             table.insert(u.pending.gates,{i,x,z,angle==true,v})
@@ -264,32 +270,35 @@ handle=function(p,cmd,i,x,z,angle,v,token,delta,flags)
     local r=u.session
     if cmd=="hello" then notify(p,u)
     elseif cmd=="cancel" then leave(p,u)
+    elseif cmd=="returnRoom" and r and r.match and r.match.closing then
+        -- Unanimous votes skip the remaining results countdown.
+        local m=r.match
+        if not r.returned then
+            r.returned=true
+            remote:FireClient(p,"returning")
+        end
+        for _,other in ipairs(m.room.list) do if not users[other].session.returned then return end end
+        reopen(m)
     elseif cmd=="verify" and r and r.match and i==r.match.key and not r.complete then
         leave(p,u)
         remote:FireClient(p,"unclassified")
 
     elseif cmd=="roster" and t>=(u.nextRoster or 0) then
-        u.nextRoster=t+1 roster(p)
+        u.nextRoster=t+.35 rooms.roster(p)
     elseif cmd=="board" and validRoute(i) and t>=(u.nextBoard or 0) then
         u.nextBoard=t+.4 bestList(p,i)
-    elseif cmd=="challenge" and waiting[p] and t>=(u.nextInvite or 0) then
-        for who,target in pairs(users) do
-            if who.UserId==i and who~=p and not target.session and not waiting[who] then
-                u.nextInvite=t+8
-                remote:FireClient(who,"invite",p.DisplayName,waiting[p],t+30)
-                remote:FireClient(p,"notice","INVITE SENT")
-                return
-            end
-        end
-        remote:FireClient(p,"notice","DRIVER UNAVAILABLE")
+    elseif cmd=="create" or cmd=="quick" or cmd=="joinRoom" or cmd=="ready" or cmd=="setting"
+        or cmd=="launch" or cmd=="challenge" then
+        rooms.command(p,cmd,i,x,z,angle,v,token)
     elseif cmd=="part" or cmd=="perk" or cmd=="paint" or cmd=="finish" then
         if waiting[p] or r and not r.complete then return end
         local ok,msg=Career.act(u.data,cmd,i)
         if ok then u.dirty=true end
         notify(p,u,msg)
     elseif cmd=="begin" and validRoute(i) and finite(x) and W.available(x) then
+        if x==7 or waiting[p] then return end
         leave(p,u)
-        if x==7 then joinQueue(p,i) else u.session=ticket(i,x,t+3) end
+        u.session=ticket(i,x,t+3)
     elseif r and not r.match and not r.complete and cmd=="pause" and not r.paused then
         r.paused=t
     elseif r and not r.match and cmd=="resume" and r.paused then
@@ -343,13 +352,15 @@ handle=function(p,cmd,i,x,z,angle,v,token,delta,flags)
                 if r.match then
                     local m=r.match
                     m.remaining=m.remaining-1
-                    table.insert(m.pending,{id=p.UserId,time=elapsed,order=#m.list-m.remaining})
+                    table.insert(m.pending,{id=p.UserId,time=elapsed,order=r.slot})
                     broadcast(m,"flag",p.UserId)
                     classify(m)
                     if penalty>0 then task.delay(penalty+.01,function() classify(m) end) end
-                    if r.valid and u.store then publish(p,r.route,elapsed) end
+                    if r.valid and u.store and r.laps==3 and m.room.weather==1 then publish(p,r.route,elapsed) end
+                    m.cutoff=m.cutoff or t+60
+                    endCheck(m)
                 end
-                local msg=Career.reward(u.data,r.route,r.mode,elapsed,r.valid)
+                local msg=Career.reward(u.data,r.route,r.mode,elapsed,r.valid,r.laps,r.match and r.match.room.weather)
                 u.dirty=true notify(p,u,msg)
                 task.spawn(save,p,u)
             end
@@ -376,24 +387,57 @@ task.spawn(function()
     while true do
         task.wait(12)
         for p,s in pairs(users) do task.spawn(save,p,s) end
-        for m in pairs(matches) do
-            if m.remaining<=0 or now()-m.start>420 then
-                if m.remaining>0 then
-                    classify(m,true)
-                    for _,driver in ipairs(m.list) do
-                        local u=users[driver]
-                        if u and u.session and u.session.match==m and not u.session.complete then
-                            broadcast(m,"left",driver.UserId)
-                        end
-                    end
-                    broadcast(m,"timeout")
-                    for _,p in ipairs(m.list) do
-                        local u=users[p]
-                        if u and u.session and u.session.match==m then u.session=nil end
-                    end
-                end
-                matches[m]=nil
+    end
+end)
+-- One simulation per room. Only the server can submit AI times and standings.
+local function updateRace(m,t)
+    if m.closing or t<m.start then return end
+    if t>math.min(m.start+420,m.cutoff or math.huge) then
+        for _,driver in ipairs(m.list) do
+            local u=users[driver]
+            if u and u.session and u.session.match==m and not u.session.complete then
+                u.session.complete=true
+                broadcast(m,"left",driver.UserId)
             end
         end
+        if m.sim then for _,b in ipairs(m.sim.bots) do if not b.finish then broadcast(m,"left",b.id) end end end
+        m.remaining=0
+        classify(m,true)
+        broadcast(m,"timeout")
+        endCheck(m)
+        return
+    end
+    local sim=m.sim
+    if not sim then return end
+    local c=m.course
+    local target=math.min(t-m.start,sim.elapsed+.5)
+    while sim.elapsed+1/60<=target do
+        local rain=sim.forecast==3 or sim.forecast==2 and sim.elapsed>16*sim.laps and sim.elapsed<43*sim.laps
+        sim.wet=math.clamp(sim.wet+(rain and .09 or -.07)/60,0,1)
+        Race.move(sim,c,{speed=0,heading=0},0,0,1/60,1/60,true)
+        sim.elapsed=sim.elapsed+1/60
+    end
+    for _,b in ipairs(sim.bots) do
+        if b.finish and not b.sent then
+            b.sent=true
+            m.remaining=m.remaining-1
+            table.insert(m.pending,{id=b.id,time=b.finish,order=b.slot})
+            broadcast(m,"flag",b.id)
+        elseif not b.finish then
+            local pt=b.p
+            broadcast(m,"pose",b.id,pt.x,pt.z,math.atan2(pt.dz,pt.dx),b.speed,
+                math.max(0,math.floor(b.progress/c.length*#c.gates)),t,b.delta,
+                (b.braking and 1 or 0)+(b.firing and 2 or 0)+(b.service and 4 or 0))
+        end
+    end
+    positions(m,t)
+    classify(m)
+    endCheck(m)
+end
+task.spawn(function()
+    while true do
+        task.wait(1/15)
+        local t=now()
+        for m in pairs(matches) do updateRace(m,t) end
     end
 end)
