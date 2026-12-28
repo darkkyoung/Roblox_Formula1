@@ -9,7 +9,7 @@ W.events={
     {name="KNOCKOUT",laps=3,cars=6,brief="Last two out after laps 1 and 2"},
     {name="GATE RUSH",laps=1,cars=1,brief="Beat the clock  /  +0.82 s per gate"},
     {name="COAST CUP",laps=3,cars=6,brief="Three circuits  /  score 36 points to win"},
-    {name="LIVE SPRINT",laps=1,cars=6,brief="Online  /  non-contact  /  simultaneous start"}
+    {name="LIVE GRAND PRIX",laps=3,cars=6,brief="Online  /  non-contact  /  simultaneous start"}
 }
 W.activeModes={1,3,7}
 function W.available(mode) return mode==1 or mode==3 or mode==7 end
@@ -36,7 +36,11 @@ function W.setup(a,c,opt,profile)
     a.profile=profile
     if a.practice then a.laps=999 a.fuelLimit=3.28 a.fuel=a.fuelLimit return end
     a.rules=true
-    if mode==7 then a.tyre,a.fuel,a.hard=1,a.fuelLimit,true end
+    if mode==7 then
+        a.profile={level={0,0,0,0,0,0},perk=0}
+        a.hard=a.tyre==1
+        a.service.tyre=a.tyre
+    end
     for i=#a.bots,mode==7 and 1 or rule.cars,-1 do a.bots[i]=nil end
     if rule.cars==2 then
         local lead=a.bots[1]
@@ -55,7 +59,7 @@ function W.setup(a,c,opt,profile)
     end
 end
 function W.tune(a,s)
-    if a.drill or not (a.rules or a.practice) or a.mode==7 then return end
+    if a.drill or not (a.rules or a.practice) then return end
     local l=a.practice and {0,0,0,0,0,0} or a.profile.level
     local mismatch=a.tyre==3 and (1-a.wet)*.18 or (a.tyre==3 and 0 or a.wet*.48)
     local worn=clamp((a.wear-.28)/.72,0,1)
@@ -69,7 +73,7 @@ function W.tune(a,s)
     if a.fuel<=0 then s.topFactor,s.power=.22,.29 end
 end
 function W.conditions(a,c,s,dt,travel)
-    if a.drill or not (a.rules or a.practice) or a.mode==7 then return end
+    if a.drill or not (a.rules or a.practice) then return end
     local pct=a.practice and (a.progress/c.length)%1 or a.progress/c.length
     local rain=a.forecast==3 or (a.forecast==2 and pct/(a.practice and 1 or a.laps)>.29 and pct/(a.practice and 1 or a.laps)<.78)
     a.wet=clamp(a.wet+(rain and .125 or -.083)*dt,0,1)
@@ -135,7 +139,7 @@ function W.signal(a,phase,count)
     return phase=="race" and a.elapsed<.60 and 6 or 0
 end
 local function canEnter(a,lap)
-    return not a.drill and (a.rules or a.practice) and a.mode~=7 and not a.pitRun and
+    return not a.drill and (a.rules or a.practice) and not a.pitRun and
         a.servicedLap~=lap.lap and (a.practice or lap.lap<a.laps) and lap.index>=lap.gateCount-4
 end
 function W.pitTrackContact(a,lap,p,s)

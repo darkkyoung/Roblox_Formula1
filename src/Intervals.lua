@@ -34,10 +34,10 @@ function M.new(c)
             for i,b in ipairs(link.peers) do
                 if not b.gone then
                     local step=c.length/#c.gates
-                    local s=math.min(b.steps,#c.gates)*step
+                    local s=b.steps*step
                     local q=c.sample(s)
                     local dist=s+math.clamp((b.x-q.x)*q.dx+(b.z-q.z)*q.dz,0,step)
-                    row(i,b.name or "RIVAL",M.paint[i],dist,nil,b.rank)
+                    row(i,b.name or "RIVAL",b.color or M.paint[i],b.distance or dist,b.time,b.rank)
                 end
             end
         else
@@ -45,6 +45,11 @@ function M.new(c)
         end
         table.sort(list,function(x,y)
             if x.rank or y.rank then return (x.rank or 99)<(y.rank or 99) end
+            if a.mode==7 and link.order then
+                local xi=x.id==0 and link.id or link.peers[x.id].id
+                local yi=y.id==0 and link.id or link.peers[y.id].id
+                if link.order[xi] and link.order[yi] then return link.order[xi]<link.order[yi] end
+            end
             if x.finish or y.finish then return (x.finish or math.huge)<(y.finish or math.huge) end
             if x.d==y.d then return x.id<y.id end
             return x.d>y.d

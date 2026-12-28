@@ -1,3 +1,20 @@
+# PHILAMENT · Breakwater GP 2.5.0
+
+**[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.5.0/dist/Formula-BreakwaterGP-v2.5.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.5.0/dist/Formula-BreakwaterGP-v2.5.0.zip) · [Blender 및 FBX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.5.0/dist/Breakwater-Cars-v2.5.0.zip) · [경기 규칙과 실행 방법](docs/22_BREAKWATER_V250.md)
+
+**라이브 그랑프리** · 2~6명 · 3랩 · 3개 서킷 · 비접촉 · 차량 성능 평준화
+
+Studio에서 RBXLX를 열어 싱글은 F5로 바로 시작한다. 멀티 테스트는 서버 한 개와 클라이언트 두 개 이상을 실행한다. 각 창에서 MULTIPLAYER → 같은 코스 선택 → READY를 누른다. 두 번째 참가자부터 8초간 대기한 뒤 5초 출발 신호가 시작된다. X는 로비 복귀다.
+
+- 같은 서버에서 자동 매칭과 직접 초대를 지원한다. Roblox 친구 초대는 게임 참가와 코스 선택을 돕는다. 별도의 서버 간 매칭이나 좌석 예약은 없다.
+- 연료·타이어·수리 전략과 자동 피트, 서버 순위 및 가산 시간, 중도 이탈 DNF, 완주 보상을 연결했다.
+- 도색 상점과 코스별 3랩 랭킹을 추가했다. GLOBAL 조회에 실패하면 SERVER 기록을 표시한다.
+- 모의 테스트용 빌드다. 실제 여러 기기에서의 동기화, 친구 초대, 공개 저장소와 오디오 권한은 실기 확인이 필요하다.
+
+[기존 v2.4.0](https://github.com/darkkyoung/Roblox_Formula1/tree/release-breakwater-v2.4.0)
+
+---
+
 # PHILAMENT · Breakwater GP 2.4.0
 
 **[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.4.0/dist/Formula-BreakwaterGP-v2.4.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.4.0/dist/Formula-BreakwaterGP-v2.4.0.zip) · [Blender 및 FBX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.4.0/dist/Breakwater-Cars-v2.4.0.zip) · [경기 규칙과 실행 방법](docs/21_BREAKWATER_V240.md)

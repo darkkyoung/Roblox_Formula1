@@ -14,6 +14,18 @@ local data={GetAsync=function(self,key) return db[key] end,
 local pack={WaitForChild=function(self,k) return k end}
 local services={Players=players,ReplicatedStorage={WaitForChild=function() return pack end},
     DataStoreService={GetDataStore=function() return data end}}
+local marks={}
+local ordered={}
+function ordered:UpdateAsync(k,f) marks[k]=f(marks[k]) return marks[k] end
+function ordered:GetSortedAsync(ascending,n)
+    assert(ascending and n==6)
+    local t={}
+    for k,v in pairs(marks) do t[#t+1]={key=k,value=v} end
+    table.sort(t,function(a,b) return a.value<b.value end)
+    return {GetCurrentPage=function() return t end}
+end
+function players:GetNameFromUserIdAsync(id) return "Driver "..id end
+function services.DataStoreService:GetOrderedDataStore(k) if k=="BreakwaterLive3_1" then return ordered end end
 local now=60
 game={GetService=function(_,k) return services[k] end, BindToClose=function(self,fn) self.shutdown=fn end}
 workspace={GetServerTimeNow=function() return now end}
@@ -40,7 +52,7 @@ assert(p.profile[2]=="CLOUD")
 send(p,"part",1) send(p,"part",1) send(p,"part",-1)
 assert(p.profile[1].coins==640 and p.profile[1].level[1]==1)
 send(p,"begin",1,7) send(q,"begin",1,7)
-now=now+1.5
+now=now+8
 for _,f in ipairs(scheduled) do f() end
 assert(p.start[1]==q.start[1] and #p.start[2]==2)
 now=p.start[1]
@@ -49,16 +61,21 @@ send(p,"gate",1,a.x,a.z,true)
 send(p,"gate",#C.gates,0,0,true)
 send(p,"part",2)
 assert(not db.u17 and p.profile[1].level[2]==0)
-for i,g in ipairs(C.gates) do
+for lap=1,3 do for i,g in ipairs(C.gates) do
     now=now+.85
     for _,driver in ipairs({p,q}) do
-        send(driver,"pose",0,g.x,g.z,0,44)
-        assert(driver.pose[1]==driver.UserId and driver.pose[6]==i-1)
-        send(driver,"gate",i,g.x,g.z,driver~=q or i~=5)
-        if driver==p and i==#C.gates then assert(driver.place[2]==1 and driver.place[1]==17) end
+        send(driver,"pose",0,g.x,g.z,math.atan2(g.dz,g.dx),44,driver.start[3],0,0)
+        assert(driver.pose[1]==driver.UserId and driver.pose[6]==(lap-1)*#C.gates+i-1)
+        send(driver,"gate",i,g.x,g.z,driver~=q or i~=5,0,driver.start[3])
+        if lap<3 then assert(not driver.place) end
+        if lap==3 and driver==p and i==#C.gates then assert(driver.place[2]==1 and driver.place[1]==17) end
     end
-end
-assert(q.place[1]==23 and q.place[2]==2 and db.u17.xp>0 and db.u17.best["1-7"] and not db.u23.best["1-7"])
+end end
+assert(q.place[1]==23 and q.place[2]==2 and db.u17.xp>0 and db.u17.best["1-live3"] and not db.u23.best["1-live3"])
+send(p,"board",1)
+assert(p.board[3]=="GLOBAL" and #p.board[2]==1 and p.board[2][1].name=="Driver 17")
+assert(math.abs(p.board[2][1].time-db.u17.best["1-live3"])<.001)
+print("PASS | ordered ranking limits clean results, roundtrip ms")
 local xp=db.u17.xp
 send(p,"gate",#C.gates,0,0,true)
 assert(db.u17.xp==xp)
@@ -101,25 +118,96 @@ function remote:FireClient(who,cmd,...)
     fire(self,who,cmd,...)
 end
 send(first,"begin",1,7) send(second,"begin",1,7)
-now=now+1.5
+now=now+8
 scheduled[#scheduled]()
 now=first.start[1]
-for i,g in ipairs(C.gates) do
+for lap=1,3 do for i,g in ipairs(C.gates) do
     now=now+.85
     for _,driver in ipairs({first,second}) do
-        if i==#C.gates and driver==second then
+        if lap==3 and i==#C.gates and driver==second then
             assert(#results==0)
             now=now+1
         end
-        send(driver,"pose",0,g.x,g.z,0,44)
+        send(driver,"pose",0,g.x,g.z,math.atan2(g.dz,g.dx),44,driver.start[3],0,0)
         local count=driver==first and math.min(i,3) or 0
         if i==10 then count=0 end
-        send(driver,"gate",i,g.x,g.z,count==0,count)
+        send(driver,"gate",i,g.x,g.z,count==0,count,driver.start[3])
     end
-end
+end end
 assert(#results==2 and results[1][1]==72 and results[2][1]==71 and results[2][2]==2)
 assert(math.abs(results[2][3]-results[1][3]-2)<.0001)
 now=now+3.1
 scheduled[#scheduled]()
 assert(#results==2)
 print("PASS | live corrected order, monotone strikes, no duplicate delayed place")
+
+-- One server, two tracks, cancellation during assembly, and expiry of old timers.
+local group={}
+for i=1,8 do group[i]=player(110+i) end
+local host,guest,alternate=group[1],group[2],group[7]
+send(host,"begin",2,7)
+send(host,"challenge",guest.UserId)
+assert(guest.invite[1]==host.DisplayName and guest.invite[2]==2)
+send(alternate,"begin",3,7)
+send(guest,"begin",2,7)
+local stale=scheduled[#scheduled]
+send(guest,"cancel")
+now=now+8
+stale()
+assert(not host.start and not guest.start and not alternate.start)
+send(guest,"begin",2,7)
+now=now+8
+scheduled[#scheduled]()
+assert(#host.start[2]==2 and not alternate.start)
+send(guest,"cancel")
+assert(host.aborted)
+send(alternate,"cancel")
+for i=1,6 do send(group[i],"begin",3,7) end
+local match=host.start
+assert(#match[2]==6)
+local slots={}
+for i=1,6 do
+    local seat=match[2][i]
+    local key=seat.x.."x"..seat.z
+    assert(not slots[key] and group[i].start[3]==match[3])
+    slots[key]=true
+end
+now=match[1]+.1
+send(group[6],"cancel")
+assert(host.left[1]==group[6].UserId)
+local course=C.route(3)
+for lap=1,3 do
+    for i,g in ipairs(course.gates) do
+        now=now+.92
+        for j=1,5 do
+            local who=group[j]
+            local h=math.atan2(g.dz,g.dx)
+            send(who,"pose",0,g.x,g.z,h,42,match[3],.01,0)
+            send(who,"gate",i,g.x,g.z,true,0,match[3])
+        end
+    end
+end
+assert(host.place[2]==5 and host.place[1]==group[5].UserId)
+for i=1,5 do assert(group[i].profile[1].best["3-live3"] and group[i].profile[1].xp>0) end
+assert(group[6].profile[1].xp==0)
+send(host,"board",3)
+assert(#host.board[2]==5)
+send(host,"cancel")
+local oldCoins=host.profile[1].coins
+send(host,"finish",1)
+send(host,"finish",1)
+assert(host.profile[1].coins==oldCoins-350 and host.profile[1].paint==7)
+print("PASS | per-course matching, invitation, cancellation, countdown abort, 6 slots, 5 classified + DNF, ranking and shop")
+
+local invited={UserId=300,Parent=true,messages=0,DisplayName="Friend",GetJoinData=function() return {LaunchData="BreakwaterGP25-2"} end}
+players.PlayerAdded.call(invited)
+send(invited,"hello")
+assert(invited.invite[2]==2)
+local checks=require("Stewards").build(C,require("SurfaceField"),require("Dynamics"))
+local sample={steps=1,index=2,laps=3}
+assert(checks(sample,50,8.3,0,0) and not checks(sample,50,10,0,0))
+sample.steps=#C.gates-3 sample.index=#C.gates-2
+assert(checks(sample,-105,11,0,0))
+sample.steps=3*#C.gates-3
+assert(not checks(sample,-105,11,0,0))
+print("PASS | server-side invite routing, legal partial contact, exclusion and pit window")

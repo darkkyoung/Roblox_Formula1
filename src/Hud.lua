@@ -45,6 +45,135 @@ end
 local center=Enum.TextXAlignment.Center
 local right=Enum.TextXAlignment.Right
 local mono=Enum.Font.Code
+local function paddock(panel,action,Career,W,c,touch)
+    local heavy=Enum.Font.GothamBlack
+    local function page(name,title,height)
+        local root=panel(22,0,356,height,0,.5,.035)
+        root.Name=name root.Visible=false
+        box(root,0,11,4,height-22,mint,0,2)
+        label(root,21,12,245,31,title,22,white,heavy)
+        action(root,269,12,68,30,"BACK","home").TextSize=12
+        return root
+    end
+    local live=page("LiveLobby","LIVE GRAND PRIX",495)
+    local state=label(live,21,48,318,21,"",14,mint,mono)
+    local route=action(live,20,76,316,36,"","track")
+    local tyre=action(live,20,119,154,32,"","tyre")
+    local fuel=action(live,182,119,154,32,"","fuel")
+    local seats={}
+    for i=1,6 do
+        local y=162+25*(i-1)
+        box(live,20,y,316,23,"233746",.5,3)
+        label(live,29,y,24,23,"0"..i,13,dim,mono)
+        seats[i]=label(live,61,y,261,23,"",14,white)
+    end
+    local queue=action(live,20,319,316,41,"","race",true)
+    local invite=action(live,20,368,316,33,"INVITE ROBLOX FRIENDS","invite")
+    local who=action(live,20,408,212,32,"","driver")
+    who.TextSize=13
+    local send=action(live,240,408,96,32,"INVITE","challenge")
+    local note=label(live,20,446,320,18,"",13,orange,mono)
+    label(live,20,466,320,15,"3 LAPS   /   EQUAL SPEC   /   NON-CONTACT",12,dim,mono)
+    local offer=panel(22,-24,308,46,0,1,.04)
+    offer.Name="JoinInvite"
+    local accept=action(offer,4,4,300,38,"","accept",true)
+    accept.TextSize=13
+    local shop=page("PaintShop","PAINT SHOP",338)
+    local balance=label(shop,21,48,310,22,"",15,mint,mono)
+    local items={}
+    for i,item in ipairs(Career.finishes) do
+        local y=82+64*(i-1)
+        box(shop,21,y,48,51,item[2],0,5)
+        box(shop,21,y+36,48,15,item[3],0,3)
+        label(shop,83,y,106,49,item[1],16,white,heavy)
+        items[i]=action(shop,195,y+4,141,42,"","finish"..i)
+        items[i].TextSize=13
+    end
+    local receipt=label(shop,20,279,317,23,"",14,dim,mono)
+    label(shop,20,303,320,16,"Cosmetic only    /    No performance change",12,dim)
+    local rank=page("LiveRanking","LIVE RECORDS",363)
+    local course=action(rank,20,56,316,36,"","track")
+    local scope=label(rank,21,100,315,20,"",13,mint,mono)
+    local times={}
+    for i=1,6 do
+        local y=127+31*(i-1)
+        label(rank,24,y,31,28,"0"..i,14,i==1 and orange or dim,mono)
+        times[i]={name=label(rank,56,y,166,28,"",14,white),time=label(rank,225,y,108,28,"",15,white,mono,right)}
+    end
+    local best=label(rank,22,323,309,23,"",15,mint,mono)
+    local finish=panel(-22,0,288,252,1,.5,.055)
+    finish.Name="LiveClassification"
+    label(finish,14,8,260,31,"RACE CONTROL",18,mint,heavy)
+    local classification={}
+    for i=1,6 do classification[i]=label(finish,14,41+(i-1)*31,262,28,"",14,white,mono) end
+    local function trim(name,count)
+        return name:sub(1,(utf8.offset(name,count+1) or #name+1)-1)
+    end
+    return function(phase,a,opt)
+        local link=opt.link
+        local grid=phase=="grid"
+        live.Visible=grid and opt.page=="live"
+        shop.Visible=grid and opt.page=="shop"
+        rank.Visible=grid and opt.page=="ranking"
+        finish.Visible=phase=="finish" and a.mode==7
+        local pending=link.invitation
+        offer.Visible=grid and opt.page=="race" and pending~=nil and pending.expires>workspace:GetServerTimeNow()
+        if offer.Visible then accept.Text="JOIN   "..trim(pending.name,10).."   /   "..W.routes[pending.route] end
+        if live.Visible then
+            local n=link.waiting and #link.queue or link.counts[c.id] or 0
+            local remaining=link.deadline and math.max(0,math.ceil(link.deadline-workspace:GetServerTimeNow()))
+            state.Text=string.format("%d / 6    %s",n,remaining and "GRID IN "..remaining.."s" or link.waiting and "WAITING FOR RIVALS" or "SAME SERVER")
+            route.Text=c.title..(link.waiting and "    /    LOCKED" or "     ›")
+            tyre.Text=W.tyres[opt.tyre].." TYRES"
+            route.TextColor3=color(link.waiting and dim or white)
+            tyre.TextColor3=route.TextColor3 fuel.TextColor3=route.TextColor3
+            fuel.Text=W.loads[opt.load].." FUEL"
+            for i,seat in ipairs(seats) do
+                local entry=link.queue[i]
+                seat.Text=entry and (entry.id==link.id and "YOU" or trim(entry.name,16)) or (not link.waiting and i<=n and "QUEUED" or "—")
+                seat.TextColor3=color(entry and (entry.id==link.id and mint or white) or dim)
+            end
+            if (opt.driver or 1)>#link.drivers then opt.driver=1 end
+            local driver=link.drivers[opt.driver or 1]
+            who.Text=driver and trim(driver.name,15).."    ›" or "NO OTHER DRIVER"
+            send.TextColor3=color(driver and white or dim)
+            queue.Text=link.waiting and "CANCEL MATCHMAKING" or (touch and "READY" or "READY    [ENTER]")
+            note.Text=link.note or (link.online and "2 drivers to start   /   8s join window" or "CONNECTED SERVER REQUIRED")
+        elseif shop.Visible then
+            balance.Text=link.data.coins.." CR    /    "..link.store
+            for i,b in ipairs(items) do
+                local owned=math.floor((link.data.finishes or 0)/2^(i-1))%2==1
+                b.Text=link.data.paint==#Career.paint+i and "EQUIPPED" or owned and "EQUIP"
+                    or (opt.confirm==i and "BUY  " or "")..Career.finishes[i][4].." CR"
+                b.TextColor3=color(opt.confirm==i and orange or white)
+            end
+            receipt.Text=opt.confirm and "Select again to confirm purchase" or link.note or "Select a finish"
+        elseif rank.Visible then
+            course.Text=c.title.."     ›"
+            local data=link.boards[c.id]
+            scope.Text=(data and data.source or link.online and "LOADING" or "OFFLINE").."    /    CLEAN 3-LAP GP"
+            for i,r in ipairs(times) do
+                local v=data and data.rows[i]
+                r.name.Text=v and trim(v.name,14) or "—"
+                r.time.Text=v and timer(v.time) or ""
+            end
+            best.Text="PERSONAL BEST     "..timer(link.data.best[Career.bestKey(c.id,7)])
+        elseif finish.Visible then
+            local list={{name="YOU",rank=link.result,time=a.adjustedTime,gone=a.failed,flag=true}}
+            for _,peer in ipairs(link.peers) do list[#list+1]=peer end
+            table.sort(list,function(x,y)
+                if x.rank or y.rank then return (x.rank or 99)<(y.rank or 99) end
+                if (not x.gone)~=(not y.gone) then return not x.gone end
+                return (x.distance or 0)>(y.distance or 0)
+            end)
+            for i,line in ipairs(classification) do
+                local r=list[i]
+                line.Text=r and ((r.rank and "P"..r.rank or "– ").."  "..trim(r.name,10).."   "..(r.rank and timer(r.time) or r.gone and "DNF" or r.flag and "REVIEW" or "RACING")) or ""
+            end
+        end
+        return live.Visible or shop.Visible or rank.Visible
+    end
+end
 function Hud.new(c,player,touch,button,W,Career,Intervals)
     local standings=Intervals.new(c)
     local g=Instance.new("ScreenGui")
@@ -81,17 +210,20 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         return b
     end
     local heavy=Enum.Font.GothamBlack
-    -- Three primary actions and one optional setup screen.
-    local home=panel(22,0,308,242,0,.5,.085)
+    local updateLobby=paddock(panel,action,Career,W,c,touch)
+    local home=panel(22,0,308,327,0,.5,.085)
     home.Name="MainMenu"
-    box(home,0,9,4,224,orange,0,3)
+    box(home,0,9,4,309,orange,0,3)
     label(home,18,10,272,36,"BREAKWATER GP",25,white,heavy)
     local selected=label(home,19,49,270,23,"",15,white,heavy)
     local homeSummary=label(home,19,75,270,17,"",12,dim,mono)
     local homeGo=action(home,18,103,272,43,"","race",true)
-    action(home,18,153,272,36,touch and "PRACTICE" or "PRACTICE   [P]","practice")
-    action(home,18,196,132,32,touch and "GARAGE" or "GARAGE   [K]","garage")
-    action(home,158,196,132,32,touch and "SETTINGS" or "SETTINGS   [TAB]","setup")
+    action(home,18,153,272,38,touch and "MULTIPLAYER" or "MULTIPLAYER    [F2]","live")
+    action(home,18,198,272,34,touch and "PRACTICE" or "PRACTICE   [P]","practice")
+    action(home,18,239,132,32,touch and "GARAGE" or "GARAGE   [K]","garage")
+    action(home,158,239,132,32,touch and "SETTINGS" or "SETTINGS   [TAB]","setup")
+    action(home,18,278,132,32,"PAINT SHOP","shop")
+    action(home,158,278,132,32,"RANKING","ranking")
     local homeNote=label(home,6,-23,302,19,"",12,mint,mono)
     local menu=panel(22,0,348,459,0,.5,.06)
     menu.Name="RaceSettings"
@@ -382,7 +514,8 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         garage.Visible=phase=="grid" and options.page=="garage"
         contracts.Visible=garage.Visible
         menu.Visible=phase=="grid" and options.page=="setup" and not link.waiting
-        home.Visible=phase=="grid" and not garage.Visible and not menu.Visible
+        local inLobby=updateLobby(phase,a,options)
+        home.Visible=phase=="grid" and not garage.Visible and not menu.Visible and not inLobby
         lab.Visible=menu.Visible and options.drills==true
         result.Visible=phase=="finish"
         ribbon.Visible=result.Visible and not a.failed and not options.reduce and (a.finishAge or 0)<1.65
@@ -397,14 +530,14 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         textPanel.Visible=top.Visible and debug
         hint.Visible=active and not lights.Visible and message~=nil
         info.Text=message or ""
-        management.Visible=posPanel.Visible and not debug and a.mode~=7 and options.pitMenu==true
+        management.Visible=posPanel.Visible and not debug and options.pitMenu==true
         local pit=a.pitRun
         management.Visible=management.Visible and not pit
         pauseButton.Visible=(phase=="race" or phase=="practice" or phase=="lights") and a.mode~=7 and not options.paused and not test.Visible and not pit
         shade.Visible=options.paused==true
         pauseMenu.Visible=shade.Visible
         pauseTitle.Text=a.practice and "PRACTICE PAUSED" or "RACE PAUSED"
-        pitShortcut.Visible=posPanel.Visible and a.mode~=7 and not pit
+        pitShortcut.Visible=posPanel.Visible and not pit
         pausedSound.Text=options.mute and "MUTED" or "SOUND ON"
         pausedLine.Text=options.line and "LINE ON" or "LINE OFF"
         pitPanel.Visible=active and not options.paused and pit and pit.phase=="BOX" or false
@@ -413,7 +546,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             strike.Text=pit.tried and (pit.good and "CLEAN STOP     −0.40 s" or "SERVICE IN PROGRESS")
                 or (touch and "AUTO SERVICE   /   TAP FOR BONUS" or "AUTO SERVICE   /   SPACE FOR BONUS")
         end
-        if options.paused then return end
+        if options.paused or inLobby then return end
         if garage.Visible then
             local medals=0
             for i=1,3 do medals=medals+Career.medals(profile,i) end
@@ -425,7 +558,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
                 l.Text=string.format("%-14s   %02d:%02d     %s",W.events[i].name,math.floor(t/60),t%60,done and "WON" or "OPEN")
                 l.TextColor3=color(done and mint or white)
             end
-            local style=Career.paint[profile.paint or 1]
+            local style=Career.style(profile)
             paint.Text=(touch and "" or "L   /   ").."PAINT    "..style[1].."     ›"
             paint.TextColor3=color(style[2])
             balance.Text=string.format("%s    %d XP    /    %d CR",Career.licences[tag],profile.xp,profile.coins)
@@ -449,7 +582,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             event.Text=hot("E",rule.name.."     ›")
             summary.Text=string.format("%.3f KM   •   %d LAP%s   •   %s",c.length/1000,rule.laps,rule.laps==1 and "" or "S",live and "2–6 LIVE" or rule.cars.." CAR"..(rule.cars==1 and "" or "S"))
             account.Text=string.format("%s   %d XP     %d CR   /   %s",Career.licences[tag],profile.xp,profile.coins,link.store)
-            description.Text=live and "Multiplayer sprint" or options.mode==3 and "Race one rival" or "Full grid race"
+            description.Text=live and "Live Grand Prix" or options.mode==3 and "Race one rival" or "Full grid race"
             tyre.Text=live and "HARD" or hot("T",W.tyres[options.tyre])
             level.Text=live and "EQUAL CARS" or hot("B",options.pro and "PRO" or "CLUB")
             weather.Text=live and "CLEAR" or options.mode==6 and W.weather[c.id] or hot("N",W.weather[options.weather])
@@ -461,7 +594,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             homeGo.Text=link.waiting and "CANCEL MATCHMAKING" or (touch and "START RACE" or "START RACE   [ENTER]")
             selected.Text=rule.name.."   /   "..c.title
             homeSummary.Text=summary.Text
-            local pb=profile.best[c.id.."-"..options.mode]
+            local pb=profile.best[Career.bestKey(c.id,options.mode)]
             local note=link.note or (not options.mesh and "MESH FALLBACK  /  SEE SETUP GUIDE") or (pb and "BEST  "..timer(pb) or "")
             notes.Text=note
             homeNote.Text=link.waiting and "WAITING FOR RIVAL" or note
@@ -534,7 +667,8 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
                 row.bg.BackgroundTransparency=v.id==0 and .04 or 1
                 row.band.BackgroundColor3=color(v.id==0 and "FFD599" or v.paint)
                 row.name.Text=v.name
-                row.gap.Text=v.gap
+                local peer=a.mode==7 and link.peers[v.id]
+                row.gap.Text=peer and peer.pit and not peer.rank and "PIT" or v.gap
             end
         end
         if management.Visible then
@@ -563,18 +697,18 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         compound.Text=W.tyres[a.tyre]
         position.Text=string.format("%.0f%%",100*(1-wear))
         position.TextColor3=wear>=.45 and health(wear) or color(white)
-        energy.Text=a.mode==7 and "EQUAL SPEC" or string.format("DMG %.0f%%",100*a.damage)
+        energy.Text=string.format("DMG %.0f%%",100*a.damage)
         energy.TextColor3=a.damage>.1 and health(a.damage) or color(dim)
         for _,w in ipairs(wheels) do w.BackgroundColor3=health(wear) end
         for _,w in ipairs(ends) do w.BackgroundColor3=health(a.damage) end
         if touch and management.Visible then posPanel.Visible=false end
         for i,v in ipairs(rivals) do
             local b=a.mode==7 and link.peers[i] or a.bots[i]
-            v.Visible=b~=nil and not b.finish and not b.gone and not b.rank
+            v.Visible=b~=nil and not b.finish and not b.gone and not b.rank and not b.flag and not b.stale
             if b then
                 local x,y=project(b.p or b)
                 v.Position=UDim2.fromOffset(x-3.5,y-3.5)
-                v.BackgroundColor3=color(b.spec and b.spec.color or Intervals.paint[i] or mint)
+                v.BackgroundColor3=color(b.spec and b.spec.color or b.color or Intervals.paint[i] or mint)
             end
         end
         local s=rig.s
@@ -596,7 +730,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         contrast(boost,pct)
         tank.Size=UDim2.fromOffset(266*fuel,24)
         tank.BackgroundColor3=color(fuel<.17 and "E83D37" or "FFBD25")
-        fuelText.Text=(a.practice or a.mode==7) and "FUEL   ∞" or string.format("FUEL   %.0f%%",100*fuel)
+        fuelText.Text=a.practice and "FUEL   ∞" or string.format("FUEL   %.0f%%",100*fuel)
         contrast(fuelText,fuel)
         lap.Text=string.format(a.practice and "LAP %02d" or "LAP %d / %d",state.lap,a.laps)
         local sectors=state.sectors

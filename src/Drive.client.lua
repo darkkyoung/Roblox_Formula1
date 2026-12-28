@@ -74,7 +74,8 @@ local wake=Wake.new(rig.root)
 rig.capacity=d.boostSeconds
 local opponents={}
 for i,spec in ipairs(Race.drivers) do
-    opponents[i]={draw=buildCar(spec),s=d.new()}
+    local render,paint=buildCar(spec)
+    opponents[i]={draw=render,paint=paint,s=d.new(),base={spec.name,spec.color,spec.trim}}
 end
 local options={hard=true,pro=false,line=true,camera=1,high=false,mute=false,mode=1,
     route=1,tyre=1,load=1,weather=1,page="race",reduce=false,mesh=factory~=nil}
@@ -93,6 +94,7 @@ local missed,wrong=false,false
 local trialAngle=nil
 local function start(mode)
     trialAngle=nil
+    options.confirm=nil
     options.test=nil
     options.paused=false
     options.pitMenu=false
@@ -105,7 +107,8 @@ local function start(mode)
     lap=c.new()
     lap.sectors=Splits.new(lap)
     if mode=="practice" then lap.best=best end
-    rig:reset(spawnFrame(c.points[1]),true)
+    local seat=mode=="lights" and options.mode==7 and link.grid
+    rig:reset(spawnFrame(seat and {x=seat.x,z=seat.z,dx=1,dz=0} or c.points[1]),true)
     previous=rig.root.Position/U
     if mode=="grid" or mode=="practice" then link:clear() end
     if mode=="grid" then options.page="race" end
@@ -116,12 +119,17 @@ local function start(mode)
         link.note=nil
         if a.mode==7 then
             a.field=#link.peers+1
+            a.rank=link.slot
+            a.progress=link.grid.x
             count=math.max(0,link.start-workspace:GetServerTimeNow())
         else
             link:send("begin",c.id,a.mode)
         end
     end
     for i,car in ipairs(opponents) do
+        local peer=a.mode==7 and link.peers[i]
+        if peer then car.paint(peer.style) car.live=true
+        elseif car.live then car.paint(car.base) car.live=nil end
         car.s=d.new()
         car.drawTime=0
         local frame=a.bots[i] and spawnFrame(a.bots[i].p) or CFrame.new(0,-2000,0)
@@ -130,20 +138,31 @@ local function start(mode)
 end
 link=get("Link").new(remote,players.LocalPlayer,Career,{
     launch=function() start("lights") end,
+    abort=function()
+        start("grid") options.page="live" link.note="START CANCELLED   /   RIVAL LEFT"
+    end,
+    limits=function(n)
+        if a.mode==7 and n>a.strikes then
+            a.strikes=n a.timePenalty=W.penalty(n) lap.valid=false
+            a.notice="RACE CONTROL   /   LIMITS "..n a.noticeEnd=a.elapsed+2
+        end
+    end,
     place=function(rank,time) if a.mode==7 then a.rank,a.adjustedTime=rank,time end end,
-    timeout=function() if a.mode==7 and not link.result then
-        a.failed="TIME LIMIT" a.finished=a.elapsed phase="finish" held={}
+    timeout=function(reason) if a.mode==7 and not link.result then
+        a.failed=reason or "DNF   /   TIME LIMIT" a.finished=a.elapsed phase="finish" held={}
+        rig.s.speed=0 rig.speed=0 rig.velocity=0 rig.s.firing=false
+        for _,car in ipairs(opponents) do car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,0) end
     end end
 })
 options.link=link
 start("grid")
 local function requestStart()
     if options.mode==7 then
-        if not remote then link.note="A connected server is required" return end
-        if c.id~=1 then changeRoute(1) end
+        options.page="live"
+        if not remote then link.note="SERVER REQUIRED" return end
         if link.waiting then link:clear() return end
-        link.waiting=true
-        link:send("begin",1,7)
+        link.note=nil link.invitation=nil link.waiting=true
+        link:send("begin",c.id,7)
     else
         start("lights")
     end
@@ -189,7 +208,10 @@ local function canPause()
     return a and a.mode~=7 and (phase=="race" or phase=="practice" or phase=="lights")
 end
 local function press(action,source)
-    if action=="new" then start("grid") return end
+    if action=="new" then
+        if options.mode==7 then options.mode=1 end
+        start("grid") return
+    end
     if action=="pitMenu" then options.pitMenu=not options.pitMenu return end
     if action=="pause" and canPause() then
         options.paused=not options.paused
@@ -202,9 +224,63 @@ local function press(action,source)
         if action=="line" then options.line=not options.line end
         return
     end
-    if phase=="grid" and link.waiting then
-        if action=="race" then link:clear() end
-        return
+    if phase=="grid" then
+        if action=="accept" and link.invitation and not link.waiting then
+            local route=link.invitation.route
+            if c.id~=route then changeRoute(route) end
+            options.mode=7 requestStart() return
+        end
+        if action=="home" then
+            if link.waiting then link:clear() end
+            if options.mode==7 then options.mode=1 end
+            options.page="race" options.confirm=nil link.note=nil return
+        end
+        if action=="invite" then
+            if not link.waiting then requestStart() end
+            if link.waiting then link:invite(c.id) end
+            return
+        elseif action=="driver" then
+            options.driver=(options.driver or 1)%math.max(1,#link.drivers)+1 return
+        elseif action=="challenge" then
+            local who=link.drivers[options.driver or 1]
+            if who then
+                if not link.waiting then requestStart() end
+                if link.waiting then link:send("challenge",who.id) end
+            else link.note="NO AVAILABLE DRIVER" end
+            return
+        end
+        if link.waiting then
+            if action=="race" then link:clear() link.note=nil end
+            return
+        end
+        if action=="live" or action=="shop" or action=="ranking" then
+            options.page=action link.note=nil options.confirm=nil
+            if action=="live" then
+                options.mode=7
+                if options.tyre==3 then options.tyre=1 options.hard=true end
+                link:send("roster")
+            elseif action=="ranking" then link:send("board",c.id) end
+            return
+        elseif options.page=="shop" then
+            local idx=type(action)=="string" and tonumber(action:match("^finish(%d)$"))
+            if idx then
+                local owned=math.floor((link.data.finishes or 0)/2^(idx-1))%2==1
+                if owned or options.confirm==idx then link:buy("finish",idx) options.confirm=nil
+                else options.confirm=idx end
+            end
+            return
+        elseif options.page=="live" or options.page=="ranking" then
+            if action=="track" then
+                local page=options.page
+                changeRoute(c.id%3+1) options.page=page
+                if page=="ranking" then link:send("board",c.id) end
+            elseif options.page=="live" then
+                if action=="race" then requestStart()
+                elseif action=="tyre" then options.tyre=options.tyre==1 and 2 or 1 options.hard=options.tyre==1
+                elseif action=="fuel" then options.load=options.load%3+1 end
+            end
+            return
+        end
     end
     if phase=="grid" then
         if action=="garage" then options.page=options.page=="garage" and "race" or "garage" link.note=nil return end
@@ -222,7 +298,7 @@ local function press(action,source)
         end
         if action=="event" then
             options.mode=W.nextMode(options.mode)
-            if options.mode==7 and c.id~=1 then local page=options.page changeRoute(1) options.page=page end
+            if options.mode==7 then options.page="live" link:send("roster") end
             return
         elseif action=="track" then
             if options.mode~=7 then local page=options.page changeRoute(c.id%3+1) options.page=page end
@@ -233,7 +309,7 @@ local function press(action,source)
             return
         elseif action=="fuel" then options.load=options.load%3+1 return end
     end
-    if (phase=="race" or phase=="practice") and (a.rules or a.practice) and a.mode~=7 and lap.lap<a.laps and not a.pitRun then
+    if (phase=="race" or phase=="practice") and (a.rules or a.practice) and lap.lap<a.laps and not a.pitRun then
         if action=="strategy" and options.pitMenu then
             a.service=W.advice(a,c,lap)
             toast("PIT PLAN SET   /   "..W.tyres[a.service.tyre],1.2)
@@ -305,7 +381,7 @@ local function keyboardPause()
     return true
 end
 local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
-    I="pitMenu",Z="strategy",O="pause",Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
+    F2="live",I="pitMenu",Z="strategy",O="pause",Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
     E="event",Q="track",K="garage",Tab="setup",Y="fuel",N="weather",U="repair",V="reduce",J="perk",L="paint",
     F="flying",One=15,Two=45,Three=90,G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
 input.InputBegan:Connect(function(t,processed)
@@ -347,10 +423,19 @@ local function simulate(dt)
     elapsed=elapsed+dt
     if phase=="finish" then
         a.finishAge=(a.finishAge or 0)+dt
+        if a.mode==7 and not a.failed and not link.result and a.finishAge>5+a.timePenalty and not a.checked then
+            link:send("verify",link.key)
+            a.checked=true
+        end
         Race.classify(a,c,rig.s,Traffic.resolve,d)
         return
     end
-    if phase=="grid" then return end
+    if phase=="grid" then
+        if options.page=="live" and elapsed>=(a.pollAt or 0) then
+            a.pollAt=elapsed+2 link:send("roster")
+        end
+        return
+    end
     if phase=="lights" then
         if a.mode==7 then count=link.start-workspace:GetServerTimeNow() else count=count-dt end
         if count>0 then return end
@@ -407,7 +492,7 @@ local function simulate(dt)
     W.limits(a,lap.trackContact,dt)
     local valid,crossedAt=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,lap.trackContact)
     if crossedAt then
-        if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid),a.strikes) end
+        if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid),a.strikes,link.key) end
         Splits.advance(lap.sectors,gate,crossedAt,valid or (lap.lap==prior and lap.valid),a.bestSectors)
     end
     if lap.lap>prior then
@@ -430,7 +515,7 @@ local function simulate(dt)
     W.conditions(a,c,rig.s,dt,(pos-previous).Magnitude)
     Race.tick(a,c,lap,pos,rig.s,dt,(pos-previous).Magnitude)
     W.result(a,c,lap,crossedAt,dt)
-    if a.mode==7 then link:move(dt,pos,rig.s,a) end
+    if a.mode==7 and link.key then link:move(dt,pos,rig.s,a) end
     previous=pos
     local g=c.gates[lap.index]
     local dx,dz=g.x-pos.X,g.z-pos.Z
@@ -487,19 +572,22 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     local renderDt=dt
     if options.paused then dt=0 end
     local cf=rig.root.CFrame
-    livery(Career.paint[link.data.paint or 1])
+    livery(phase=="grid" and options.page=="shop" and Career.finishes[options.confirm] or Career.style(link.data))
     draw(cf,rig.s,rig.wheels,rig.velocity,dt)
     crew(a.pitRun)
     if a.mode==7 then
         for i,peer in ipairs(link.peers) do
             local car=opponents[i]
-            if peer.seen and not peer.gone and phase~="finish" then
+            if peer.seen and not peer.gone and not peer.stale and not peer.flag and phase~="finish" then
+                car.s.delta=peer.delta or 0
+                car.s.brake=peer.brake or 0
+                car.s.firing=peer.boost or false
                 local p={x=peer.x,z=peer.z,dx=math.cos(peer.h),dz=math.sin(peer.h)}
                 local dx,dz=peer.x-cf.Position.X/U,peer.z-cf.Position.Z/U
                 if dx*dx+dz*dz>9 and not peer.rank then
                     car.draw(spawnFrame(p),car.s,rig.wheels,peer.speed,dt)
                 else car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,dt) end
-            elseif peer.gone then car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,dt) end
+            elseif peer.gone or peer.flag or peer.stale then car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,dt) end
         end
     end
     effects(rig.s,cf,options.reduce)
@@ -609,7 +697,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif rig.s.impact and rig.s.impact.kind=="car" and rig.s.impact.age<.32 then status="CAR CONTACT"
         elseif lap.trackContact==false then status="TRACK LIMITS   /   INVALID"
         elseif not rig.road or (rig.s.offroad or 0)>0 then status="RUNOFF   /   GRIP REDUCED"
-        elseif (phase=="race" or phase=="practice") and a.mode~=7 and lap.lap<a.laps and a.servicedLap~=lap.lap
+        elseif (phase=="race" or phase=="practice") and lap.lap<a.laps and a.servicedLap~=lap.lap
             and a.progress%c.length>c.length-380 then
             local plan=W.advice(a,c,lap)
             status=plan.reason and ("BOX   /   "..plan.reason.."   •   "..W.tyres[plan.tyre].."   [I]") or "PIT ENTRY   •   AUTO SERVICE"

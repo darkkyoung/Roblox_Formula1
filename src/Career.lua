@@ -11,6 +11,14 @@ C.paint={
     {"OCEAN","018BC7","192458"},{"JADE","0CB691","08373B"},
     {"IRIS","9752EC","311960"},{"GOLD","FFB526","332019"}
 }
+C.finishes={{"VOLT","CBFF28","233722",350},{"LAGOON","32F0DB","05364B",500},{"NEBULA","BE78FF","301454",650}}
+function C.style(p)
+    local i=p.paint or 1
+    return C.paint[i] or C.finishes[i-#C.paint] or C.paint[1]
+end
+function C.bestKey(route,mode)
+    return route..(mode==7 and "-live3" or "-"..mode)
+end
 -- The nine contract bonuses are derived solely from server-held personal
 -- bests. Repeating an already beaten target does not pay the bonus again.
 local targets={{196,60,123},{173,53,108},{192,59,121}}
@@ -32,7 +40,18 @@ end
 function C.price(p,i) return 260+220*p.level[i] end
 function C.act(p,cmd,i)
     if type(i)~="number" or i%1~=0 then return false,"INVALID" end
-    if cmd=="paint" and i>0 and i<=math.min(#C.paint,C.grade(p)+1) then
+    if cmd=="finish" and C.finishes[i] then
+        local item=C.finishes[i]
+        local bit=2^(i-1)
+        local owned=p.finishes or 0
+        if math.floor(owned/bit)%2==0 then
+            if p.coins<item[4] then return false,"INSUFFICIENT CREDITS" end
+            p.coins=p.coins-item[4]
+            p.finishes=owned+bit
+        end
+        p.paint=#C.paint+i
+        return true,item[1].." EQUIPPED"
+    elseif cmd=="paint" and i>0 and i<=math.min(#C.paint,C.grade(p)+1) then
         p.paint=i
         return true,C.paint[i][1].." PAINT"
     elseif cmd=="perk" and i>=1 and i<=3 then
@@ -53,9 +72,9 @@ function C.act(p,cmd,i)
 end
 function C.reward(p,route,mode,elapsed,valid)
     local par=({59.5,51,57.5})[route]
-    local laps=({3,1,2,3,1,3,1})[mode]
+    local laps=({3,1,2,3,1,3,3})[mode]
     local lap=elapsed/laps
-    local key=route.."-"..mode
+    local key=C.bestKey(route,mode)
     local grade=C.grade(p)
     local target=C.target(route,mode)
     local contract=target and valid and elapsed<=target and (not p.best[key] or p.best[key]>target)

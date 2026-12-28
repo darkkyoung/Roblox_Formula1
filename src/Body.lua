@@ -28,7 +28,7 @@ function Body.build(scene,d,spec)
         p.CastShadow=w*l>.09 or h>.19
         if c==paint or c==trim then
             p.Reflectance=.065
-            if not spec then painted[p]=c==paint and 2 or 3 end
+            painted[p]=c==paint and 2 or 3
         end
         return p
     end

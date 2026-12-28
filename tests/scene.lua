@@ -112,12 +112,14 @@ require=function(k)
     end
     return module
 end
+local liveRun=arg[2]=="live25" and dofile("tests/live25.lua")(services,event)
 dofile("src/Lab.server.lua")
 dofile("src/Drive.client.lua")
 local function frames()
     for i=1,3 do run.PreSimulation.call(1/60) run.draw(1/60) end
 end
 frames()
+if liveRun then liveRun(function() return session,testRig end) return end
 -- Inspect the actual HUD hierarchy and effective scaled bounds in the test client.
 local function layout(width,height,outfile)
     workspace.CurrentCamera.ViewportSize=V(width,height,0)
@@ -159,7 +161,7 @@ local function layout(width,height,outfile)
         assert(g.x>t.x+t.w and g.y+g.h<c.y and c.x>m.x+m.w)
         if input.KeyboardEnabled then assert(t.w<=252*.94+.01 and g.w<=294*.94+.01) end
     else
-        assert(panels.MainMenu or panels.RaceSettings or panels.RaceResult)
+        assert(panels.MainMenu or panels.RaceSettings or panels.RaceResult or panels.LiveLobby or panels.PaintShop or panels.LiveRanking)
     end
 end
 if arg[2]=="harbor" then
@@ -267,14 +269,23 @@ do
         for _,v in ipairs(widgets) do if v.Parent==p and v.ClassName=="TextButton" then n=n+1 end end
         return n
     end
-    assert(panel("MainMenu").Visible and buttonCount(panel("MainMenu"))==4 and not panel("RaceSettings").Visible)
+    assert(panel("MainMenu").Visible and buttonCount(panel("MainMenu"))==7 and not panel("RaceSettings").Visible)
     layout(1430,690) layout(1920,1080)
     key("Tab",true) frames()
     assert(panel("RaceSettings").Visible and not panel("MainMenu").Visible)
     layout(1430,690)
     key("Tab",true) frames()
     assert(panel("MainMenu").Visible and not panel("RaceSettings").Visible)
-    print("PASS | compact four-action grid, separate setup")
+    for _,cmd in ipairs({"PAINT SHOP","RANKING","MULTIPLAYER    [F2]"}) do
+        for _,b in ipairs(widgets) do
+            if b.Parent==panel("MainMenu") and b.Text==cmd then b.Activated.call() break end
+        end
+        frames()
+        assert(not panel("MainMenu").Visible)
+        layout(1024,768) layout(1430,690)
+        key("X",true) frames()
+    end
+    print("PASS | lobby navigation, shop, rankings, live queue, separate setup")
 end
 key("T",true) key("B",true) key("Return",true) frames()
 assert(not session.hard and session.pro and #session.bots==5)
