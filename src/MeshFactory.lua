@@ -18,7 +18,7 @@ local function finish(p,name,surfaces)
 end
 function M.new(pack,surfaces)
     local data={}
-    for i=1,3 do for _,g in ipairs(require(pack:WaitForChild("MeshData"..i))) do data[#data+1]=g end end
+    for i=1,4 do for _,g in ipairs(require(pack:WaitForChild("MeshData"..i))) do data[#data+1]=g end end
     local storage=game:GetService("ReplicatedStorage")
     local imported=storage:FindFirstChild("FormulaMeshTemplates")
     local templates,live={},{}
@@ -37,7 +37,7 @@ function M.new(pack,surfaces)
                     local j=(i+2)/3
                     vv[j]=mesh:AddVertex(V(g.v[i],g.v[i+1],g.v[i+2])*(U/1000))
                     local x,y,z=(g.v[i]/1000+g.center[1]),(g.v[i+1]/1000+g.center[2]),(g.v[i+2]/1000+g.center[3])
-                    if g.name=="Carbon" or g.name:match("^Tire") then
+                    if g.name~="Light" then
                         uv[j]=mesh:AddUV(Vector2.new(x-z*.34,y-z*.72))
                     end
                     local n=V(g.n[i],g.n[i+1],g.n[i+2])
@@ -112,7 +112,12 @@ function M.new(pack,surfaces)
             local shell=model(team.number.." "..team.name)
             local wheels={}
             for i=1,4 do wheels[i]=model(i<=2 and "Front" or "Rear") end
-            local paint,trim,light
+            local paint,trim,accent,helmet,light
+            local finishes={}
+            local function tint(p,col)
+                p.Color=Color3.fromHex(col)
+                if finishes[p] then finishes[p].Color=p.Color end
+            end
             local function clone(g,parent,wheel)
                 local p=templates[g.name]:Clone()
                 finish(p,g.name,surfaces)
@@ -121,6 +126,24 @@ function M.new(pack,surfaces)
                 if g.name=="Trim" then p.Color=Color3.fromHex(team.trim) trim=p end
                 if g.name=="Accent" or g.name=="Helmet" then p.Color=Color3.fromHex(team.accent) end
                 if g.name=="Light" then light=p end
+                local name=g.name
+                if name=="Accent" then accent=p elseif name=="Helmet" then helmet=p end
+                local k=name=="Carbon" and "Carbon" or name:match("^Tire") and "Rubber"
+                    or (name:match("^Rim") or name=="Alloy") and "Metal"
+                    or name~="Light" and "Paint"
+                local proto=k and surfaces and surfaces.pbr and surfaces.pbr[k]
+                if proto then
+                    local ok=pcall(function()
+                        local skin=proto:Clone()
+                        local dark=k=="Carbon" or k=="Rubber"
+                        skin.Color=dark and Color3.fromHex("FFFFFF") or p.Color
+                        local old=p:FindFirstChildOfClass("SurfaceAppearance")
+                        if old then old:Destroy() end
+                        skin.Parent=p
+                        if not dark then finishes[p]=skin end
+                    end)
+                    if not ok then finish(p,name,surfaces) end
+                end
                 p.Parent=parent
             end
             for _,g in ipairs(data) do
@@ -146,7 +169,9 @@ function M.new(pack,surfaces)
                 light.Color=Color3.fromHex(s.brake>0 and "FF1608" or s.firing and "45FFF0" or base.Light)
             end,function(palette)
                 if applied==palette then return end applied=palette
-                paint.Color=Color3.fromHex(palette[2]) trim.Color=Color3.fromHex(palette[3])
+                tint(paint,palette[2]) tint(trim,palette[3])
+                local contrast=({GLACIER="162D44",OCEAN="57E8FF",JADE="F9E399",IRIS="F7B3FF",GOLD="312732"})[palette[1]] or base.Accent
+                tint(accent,contrast) tint(helmet,contrast)
             end
         end
     }

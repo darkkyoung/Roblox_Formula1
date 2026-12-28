@@ -134,8 +134,55 @@ plate('Carbon',0,[(.19,1.98),(.19,2.114),(.404,2.114),(.404,1.98)],.145)
 for x in (-.038,0,.038):
     for i in range(5):
         tube('Light',[(x,.23+.034*i,2.106),(x,.23+.034*i,2.121)],.013,8)
+# Formula 23. A relieved exhaust barrel, gearbox fairing and stacked rear plane.
+def barrel(g,profile):
+    rings(g,[[(r*math.cos(i*math.tau/24),.492+r*math.sin(i*math.tau/24),z) for i in range(24)] for z,r in profile],False)
+barrel('Alloy',[(1.62,.077),(1.89,.086),(2.014,.081),(2.023,.076),(2.023,.065),(1.89,.068)])
+barrel('Carbon',[(1.89,.068),(1.79,.02),(1.79,.001)])
+loft('Trim',[(1.25,0,.27,.511,.196),(1.62,0,.25,.502,.158),(1.9,0,.264,.46,.115)],12,.6)
+foil('Trim',[(x,.59+.08*abs(x),1.86,.235,.04,.27) for x in (-.66,-.44,-.23,0,.23,.44,.66)])
+# Actuator and fairing, mounted at the centre of the rear wing
+loft('Carbon',[(1.48,0,.837,.875,.019),(1.70,0,.875,.938,.047),(1.966,0,.919,1.02,.033)],10)
+tube('Alloy',[(0,.936,1.82),(0,1.048,1.98)],.009)
+for side in (-1,1):
+    # Swept outer endplate, slashes and rain marker
+    plate('Paint',side*.707,[(.746,1.72),(.757,2.096),(.842,2.19),(1.072,2.19),(1.072,1.75),(.918,1.69)],.013)
+    plate('Accent',side*.717,[(.758,1.79),(.762,1.915),(1.068,2.096),(1.068,1.97)],.006)
+    plate('Trim',side*.717,[(.762,1.955),(.766,2.006),(1.068,2.18),(1.068,2.132)],.006)
+    plate('Light',side*.681,[(.862,2.21),(.862,2.224),(1.035,2.224),(1.035,2.21)],.018)
+    # Tapered two-colour rear stripe, inset above the black lower plane
+    for j,g in enumerate(('Paint','Accent')):
+        x=side*(.552-.064*j)
+        emblem([(x-.026,.942),(x+.026,.942),(x+.072,1.022),(x+.02,1.022)],2.209)
+    tube('Paint',[(side*.079,1.096,2.18),(side*.465,1.096,2.18),(side*.674,1.096,2.18)],.011,8)
+    # Outer diffuser lip and serrated floor edge
+    for j in range(4):
+        x=side*(.065+j*.111)
+        plate('Carbon',x,[(.123,1.85),(.101,2.126),(.179,2.124),(.202,1.86)],.009)
+    tube('Alloy',[(side*.065,.226,2.095),(side*.28,.222,2.095),(side*.42,.211,2.094)],.009)
+    for j in range(3):
+        x=side*(.66+j*.109)
+        plate('Carbon',x,[(.103,-1.12+j*.11),(.122,-.44+j*.08),(.256,-.64+j*.08),(.227,-.94+j*.10)],.014)
+    # Under-cut shoulder streak and raised intake surround
+    tube('Trim',[(side*.315,.47,-.895),(side*.423,.508,-.90),(side*.55,.53,-.90),(side*.70,.52,-.899),(side*.786,.465,-.893)],.016)
+    tube('Accent',[(side*.358,.495,-.90),(side*.54,.549,-.901),(side*.704,.538,-.90)],.009)
+    tube('Trim',[(side*.843,.52,-.617),(side*.879,.52,-.357),(side*.883,.463,.179),(side*.781,.38,.676)],.011)
+    # Split cascade flaps, nose pylons, rear-view mirror inserts
+    foil('Carbon',[(side*x,.312+.055*x,-2.327+.084*x,.088,.024,.53) for x in (.32,.48,.685,.835,.943)],8)
+    plate('Carbon',side*.085,[(.123,-2.69),(.147,-2.396),(.235,-2.39),(.22,-2.64)],.028)
+    plate('Accent',side*.998,[(.141,-2.789),(.145,-2.623),(.278,-2.454),(.274,-2.606)],.006)
+    tube('Visor',[(side*.613,.667,-.663),(side*.756,.667,-.663)],.024,8)
+    # Cockpit padding, intake side scoops, extra rear pushrod
+    tube('Trim',[(side*.255,.644,-.46),(side*.301,.65,-.23),(side*.262,.65,.061)],.028)
+    tube('Carbon',[(side*.112,.862,.24),(side*.132,.864,.454),(side*.108,.796,.721)],.035)
+    tube('Alloy',[(side*.19,.417,1.286),(side*.587,.237,1.523)],.014)
+    tube('Accent',[(side*.13,1.165,.33),(side*.175,1.165,.33)],.029,10)
+# Curved shark-fin insert between intake and tail
+plate('Trim',0,[(.575,.70),(.454,1.52),(.59,1.44),(.81,1.14),(.976,.554)],.024)
+for s in (-1,1):
+    tube('Accent',[(s*.015,.969,.563),(s*.015,.803,1.14),(s*.015,.602,1.415)],.009)
 for suffix,w in [('F',.316),('R',.389)]:
-    h=w/2; n=36
+    h=w/2; n=48
     def lathe(g,profile):
         rings(g,[[(x,r*math.cos(i*math.tau/n),r*math.sin(i*math.tau/n)) for i in range(n)] for x,r in profile],False)
     lathe('Tire'+suffix,[(-h,.235),(-h-.003,.292),(-h+.018,.327),(-h+.04,.346),(-h+.07,.35),(h-.07,.35),(h-.04,.346),(h-.018,.327),(h+.003,.292),(h,.235),(-h,.235)])
@@ -145,6 +192,16 @@ for suffix,w in [('F',.316),('R',.389)]:
         for j in range(7):
             a=j*math.tau/7
             tube('Rim'+suffix,[(s*(h-.008),.046*math.cos(a),.046*math.sin(a)),(s*(h+.007),.196*math.cos(a+.08),.196*math.sin(a+.08))],.019,6)
+    # Turned rim lips, inset carbon brake shrouds and chamfered central locknuts
+    for s in (-1,1):
+        def face(profile):
+            lathe('Rim'+suffix,[(s*(h+d),r) for d,r in profile])
+        face([(.006,.225),(.014,.222),(.016,.211),(.009,.207)])
+        face([(-.052,.19),(-.043,.178),(-.046,.082),(-.054,.075)])
+        face([(.012,.063),(.025,.059),(.028,.038),(.021,.033)])
+        for j in range(7):
+            a=j*math.tau/7
+            tube('Rim'+suffix,[(s*(h+.002),.10*math.cos(a+.04),.10*math.sin(a+.04)),(s*(h+.008),.20*math.cos(a-.15),.20*math.sin(a-.15))],.010,5)
 # Blender uses x/right, y/forward, z/up. Mesh data uses Roblox local axes, in meters.
 def blendervec(p):return (p[0],-p[2],p[1])
 mats={}
@@ -153,6 +210,9 @@ for k,c in colors.items():
     bs=m.node_tree.nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=(*c,1)
     bs.inputs['Roughness'].default_value=.27 if k in ('Paint','Trim','Accent','Visor') else .63 if k.startswith('Tire') else .4
     bs.inputs['Metallic'].default_value=.68 if k.startswith(('Rim','Alloy')) else .19 if k in ('Paint','Visor') else .02
+    if k in ('Paint','Accent','Trim'):
+        bs.inputs['Coat Weight'].default_value=.65
+        bs.inputs['Coat Roughness'].default_value=.16
     mats[k]=m
 groups=[]; meshes=[]
 for k,(v,f) in G.items():
@@ -184,12 +244,12 @@ for k,(v,f) in G.items():
         obj.location=blendervec((-.80,.35,z))
         du=obj.copy();du.data=obj.data;bpy.context.collection.objects.link(du);du.name=k+'_RHS';du.location=blendervec((.80,.35,z))
 # Store groups each in bounded-size modules.
-chunks=[[],[],[]]
+chunks=[[],[],[],[]]
 for g in sorted(groups,key=len,reverse=True):min(chunks,key=lambda a:sum(map(len,a))).append(g)
 for i,v in enumerate(chunks):(P/'src'/f'MeshData{i+1}.lua').write_text('return {\n'+',\n'.join(v)+'\n}\n')
 bpy.ops.object.select_all(action='SELECT')
-bpy.ops.export_scene.fbx(filepath=str(P/'assets/Formula22.fbx'),use_selection=True,apply_unit_scale=True,add_leaf_bones=False,axis_forward='-Z',axis_up='Y')
-bpy.ops.wm.save_as_mainfile(filepath=str(P/'assets/Formula22.blend'),compress=True)
+bpy.ops.export_scene.fbx(filepath=str(P/'assets/Formula23.fbx'),use_selection=True,apply_unit_scale=True,add_leaf_bones=False,axis_forward='-Z',axis_up='Y')
+bpy.ops.wm.save_as_mainfile(filepath=str(P/'assets/Formula23.blend'),compress=True)
 # Offline product render, not an in-game screenshot.
 bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.004));bpy.context.object.name='Studio floor'
 mat=bpy.data.materials.new('Ground');mat.diffuse_color=(.045,.054,.065,1);bpy.context.object.data.materials.append(mat)
@@ -197,5 +257,7 @@ world=bpy.data.worlds.new('Studio');bpy.context.scene.world=world;world.use_node
 def aim(obj,target):obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
 for loc,en,size in [((2,3,6),720,5),((-4,-1,3.5),550,4),((1,-4,4),700,3)]:
     bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.data.energy=en;o.data.shape='DISK';o.data.size=size;aim(o,(0,0,.3))
-bpy.ops.object.camera_add(location=(5.4,-9.5,3.8));cam=bpy.context.object;aim(cam,(0,0,.38));cam.data.type='ORTHO';cam.data.ortho_scale=6.5
-sc=bpy.context.scene;sc.camera=cam;sc.render.engine='CYCLES';sc.cycles.samples=48;sc.cycles.use_denoising=False;sc.render.resolution_x=1200;sc.render.resolution_y=750;sc.render.resolution_percentage=100;sc.render.image_settings.file_format='JPEG';sc.render.filepath=str(P/'docs/Car-v22.jpg');bpy.ops.render.render(write_still=True)
+bpy.ops.object.camera_add(location=(6.6,-8.6,3.5));cam=bpy.context.object;aim(cam,(0,0,.38));cam.data.type='ORTHO';cam.data.ortho_scale=6.15
+sc=bpy.context.scene;sc.camera=cam;sc.render.engine='CYCLES';sc.cycles.samples=26;sc.cycles.use_denoising=False;sc.render.resolution_x=1200;sc.render.resolution_y=750;sc.render.resolution_percentage=100;sc.render.image_settings.file_format='JPEG';sc.render.filepath=str(P/'docs/Car-v23.jpg');bpy.ops.render.render(write_still=True)
+
+cam.location=(6.2,9.3,3.4);aim(cam,(0,0,.38));sc.render.filepath=str(P/'docs/Car-v23-front.jpg');bpy.ops.render.render(write_still=True)

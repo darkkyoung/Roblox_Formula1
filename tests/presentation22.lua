@@ -27,7 +27,7 @@ assert(#show({practice=true,elapsed=0},{})==0)
 print("PASS | shared-station timing, overtakes, finish order, disconnects, practice mode")
 local groups,verts,triangles=0,0,0
 local seen={}
-for i=1,3 do
+for i=1,4 do
     for _,g in ipairs(dofile("src/MeshData"..i..".lua")) do
         assert(not seen[g.name] and #g.v==#g.n and #g.v%3==0 and #g.t%3==0)
         seen[g.name]=true

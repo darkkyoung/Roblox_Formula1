@@ -294,6 +294,135 @@ function Marina.build(scene,c,world,panel)
         strut(CF(),ax,3.95,az,ax-a.dz*.57,4.63,az+a.dx*.57,.105,alloy)
         for _,y in ipairs({1.48,2.8,3.94}) do strut(CF(),ax,y,az,bx,y,bz,.055,alloy) end
     end
+    -- Route-specific landmarks. All distances in metres, independent of the drive surfaces.
+    local neon=Enum.Material.Neon
+    local warm="FFCD86"
+    local function flood(f,x,y,z)
+        block(f,x,y*.5,z,.19,y,.19,alloy,"FloodPost",nil,metal)
+        local face=x<0 and 1 or -1
+        block(f,x,y,z,.35,1.55,4.82,ink,"FloodCase",A(0,0,-face*.29),metal)
+        for i=-1,1 do
+            block(f,x+.24*face,y-.08,z+i*1.53,.09,1.23,1.41,c.id==2 and warm or "CFF6FF","FloodPanel",A(0,0,-face*.29),neon)
+        end
+    end
+    for j=0,5 do flood(start,-32,19,65-33*j) end
+    for j=0,4 do
+        local x=17.1
+        local z=-148-j*17
+        block(start,x,4,z,.10,8,.10,alloy,"Mast",nil,metal)
+        block(start,x,6.81,z-1.3,.05,1.84,2.56,j%2==0 and red or aqua,"Burgee",A(.09,.03,0))
+        block(start,x-.04,6.85,z-.72,.04,1.83,.22,salt,"Burgee",A(.09,.03,0))
+    end
+    -- Directional strips at the pit approach and illuminated garage thresholds.
+    for j=0,11 do
+        block(start,16.54,4.32,79-j*14.4,.15,.09,11.67,c.id==2 and warm or "D3F7FF","ServiceLamp",nil,neon)
+    end
+    for i=0,4 do
+        block(start,14.6,.73,134-i*5,.14,.32,2.95,"42F1D3","PitMarker",nil,neon)
+    end
+    if c.id==1 then
+        -- Harbour observation wheel. Its rim and cabins frame the end of the straight.
+        local hub=pose(start,-68,0,-414)*A(0,-.48,0)
+        local tau=2*math.pi
+        for _,k in ipairs({-1,1}) do
+            for _,s in ipairs({-1,1}) do strut(hub,k*11,0,s*6,0,26,s*1.2,1.19,salt) end
+        end
+        block(hub,0,26,0,3.8,6,6,red,"WheelHub",A(0,math.pi/2,0),metal,Enum.PartType.Cylinder)
+        for j=0,27 do
+            local a,b=tau*j/28,tau*(j+1)/28
+            local x,y=22*math.sin(a),26+22*math.cos(a)
+            for _,z in ipairs({-1.25,1.25}) do
+                strut(hub,x,y,z,22*math.sin(b),26+22*math.cos(b),z,.42,salt)
+                if j%2==0 then strut(hub,0,26,-z,x,y,z,.154,alloy) end
+            end
+            block(hub,x,y-.69,0,2.27,1.97,3.36,glass,"Gondola",nil,metal).Reflectance=.13
+            block(hub,x,y+.37,0,2.4,.31,3.49,j%2==0 and aqua or red,"GondolaCap")
+            block(hub,x,y-1.56,0,2.36,.52,3.48,salt,"Gondola")
+        end
+        -- A coastal beacon beyond the first hairpin.
+        local tower=pose(start,-39,0,-744)
+        for i=0,4 do
+            block(tower,0,3.5+i*7,0,7,10-i*.85,10-i*.85,i%2==0 and salt or red,"BeaconTower",
+                A(0,0,math.pi/2),concrete,Enum.PartType.Cylinder)
+        end
+        for _,r in ipairs({{35,8,navy},{36,5,warm},{37,5,warm},{38,6,red}}) do
+            block(tower,0,r[1],0,1,r[2],r[2],r[3],"Beacon",A(0,0,math.pi/2),r[3]==warm and neon or metal,Enum.PartType.Cylinder)
+        end
+    elseif c.id==2 then
+        -- Cable-stayed elevated crossing over the back straight.
+        local f=scene.frame(c.sample(1035))
+        block(f,0,11.8,0,159,1.7,12.7,navy,"Viaduct",nil,concrete)
+        block(f,0,12.67,6.44,159,.45,.25,warm,"QuayLamp",nil,neon)
+        for _,side in ipairs({-1,1}) do
+            for _,z in ipairs({-5.8,5.8}) do
+                strut(f,side*31,0,z,side*33,44,z,1.85,red)
+                for j=1,6 do
+                    local y=25+j*3
+                    strut(f,side*32.9,y,z,side*(32-5*j),12.65,z,.15,salt)
+                    strut(f,side*32.9,y,z,side*(32+6*j),12.65,z,.15,salt)
+                end
+            end
+            block(f,side*33,44,0,2,1.32,14.6,salt,"SkyRail")
+            block(f,side*33,44.84,0,.67,.48,1.7,"FF4C2C","SignalLamp",nil,neon)
+        end
+        for j=0,6 do
+            local p=scene.frame(c.sample(1205+j*36))
+            flood(p,-22,13,0)
+            for k=0,2 do
+                block(p,-28,1.31+2.64*k,0,3,2.55,12.5,cargo[(j+k)%#cargo+1],"Container",nil,metal)
+            end
+        end
+    else
+        -- Steelworks in the distance and a lit overhead pipe rack.
+        local f=pose(start,-88,0,-589)
+        for i=0,3 do
+            local x=-21*i
+            local height=47+(i%3)*9
+            block(f,x,11,0,20.8,22,29,navy,"Mill",nil,metal)
+            for j=1,4 do block(f,x,j*4,14.6,19,.6,.19,j==3 and warm or glass,"MillWindows",nil,j==3 and neon or metal) end
+            for j=0,4 do
+                block(f,x,22+(height-22)*(j+.5)/5,0,(height-22)/5,6.8-.45*j,6.8-.45*j,j%2==0 and "954432" or alloy,
+                    "Chimney",A(0,0,math.pi/2),metal,Enum.PartType.Cylinder)
+            end
+            block(f,x,height,0,.6,5.75,5.75,"FF6324","StackLight",A(0,0,math.pi/2),neon,Enum.PartType.Cylinder)
+        end
+        for j=0,5 do
+            local g=scene.frame(c.sample(839+j*18))
+            for _,side in ipairs({-1,1}) do
+                block(g,side*17,5,0,.72,10,.88,navy,"Foundry",nil,metal)
+                strut(g,side*17,4,0,side*11.5,9.5,0,.43,brass)
+                block(g,side*16.61,4.5,0,.12,7,.42,aqua,"Pilot",nil,neon)
+            end
+            block(g,0,9.65,0,36,.7,1.22,navy,"Foundry",nil,metal)
+            if j%2==0 then
+                for i=-1,1 do block(g,0,10.65,i*1.4,49,1.11,1.11,i==0 and brass or alloy,"Pipe",nil,metal,Enum.PartType.Cylinder) end
+            end
+        end
+    end
+    -- Outer runoff graphics and approach identifiers. Do not mask the white line.
+    local palettes={{"116D79","F05738","E1EAE0"},{"193B57","FF9D37","FFE8CC"},{"253146","10C6C0","CDD8EB"}}
+    local stripe=palettes[c.id]
+    for i,turn in ipairs(c.signs) do
+        local side=turn.side
+        local point=scene.frame(c.sample(turn.s-26))
+        local x=side*15.42
+        block(point,x,2.77,0,.18,3.1,.18,alloy,"CornerPole",nil,metal)
+        sign(point,x,4.25,0,2.72,1.16,0,stripe[1],string.format("T%02d",i),salt)
+        block(point,x,4.9,0,2.78,.12,.12,stripe[2],"CornerFlag",nil,neon)
+        -- Short diagonals in the gravel convey corner direction at speed.
+        for j=0,9 do
+            local q=scene.frame(c.sample(turn.s+3+j*3.3))
+            local sample=c.sample(turn.s+4+j*3.3)
+            local prev=c.sample(turn.s+2+j*3.3)
+            if (sample.dx*prev.dz-sample.dz*prev.dx)*side>.001 then
+                block(q,side*11.96,-.029,0,4.47,.012,.81,stripe[1+(j%3)],"RunoffChevron",A(0,side*.32,0))
+            end
+        end
+        for j=1,5 do
+            local q=scene.frame(c.sample(turn.s-6-j*10))
+            block(q,-side*8.47,.062,0,.55,.011,.31,stripe[3],"KerbTick")
+        end
+    end
     local previous=-1
     return function(tone)
         if tone==previous then return end

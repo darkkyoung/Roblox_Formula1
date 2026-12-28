@@ -1,3 +1,18 @@
+# PHILAMENT · Breakwater GP 2.3.0
+
+**[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.3.0/dist/Formula-BreakwaterGP-v2.3.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.3.0/dist/Formula-BreakwaterGP-v2.3.0.zip) · [Blender 및 FBX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.3.0/dist/Breakwater-Cars-v2.3.0.zip) · [실행과 오디오 연결](docs/20_BREAKWATER_V230.md)
+
+![Formula23 후면 Blender 렌더](docs/Car-v23.jpg)
+
+[전면 렌더](docs/Car-v23-front.jpg) · Blender로 확인한 형상이다. Studio 렌더링과 차이가 있다.
+
+- v2.2.3의 주행과 경기 규칙을 유지하고, 3개 코스별 조명과 랜드마크를 추가했다.
+- Formula23은 배기구, 윙, 휠, 플로어와 디퓨저를 다시 모델링했다. 카본·고무·도장·금속 PBR 맵을 지원하며 기본 재질로 대체 가능하다.
+- 10개 효과음 레이어, 제동 연기, 잔디 먼지, 물보라, 충돌 불꽃, 부스터 트레일을 적용했다.
+- 로컬 테스트 빌드다. Studio 실기 확인과 공개 서버 오디오 ID 연결이 남아 있다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.2.3
 
 **[Studio에서 바로 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.3/dist/Formula-BreakwaterGP-v2.2.3.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.2.3/dist/Formula-BreakwaterGP-v2.2.3.zip) · [수정 안내](docs/19_BREAKWATER_V223.md)

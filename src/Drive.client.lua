@@ -45,7 +45,10 @@ local factory
 if Content then factory=get("MeshFactory").new(pack) end
 local Finishes=get("Finishes")
 local maps=Finishes.new()
-if factory then factory:applySurfaces(maps) end
+if factory then
+    get("Materials").new(maps)
+    factory:applySurfaces(maps)
+end
 local road,_,surfaces,signals,venue=scene.build(c,get("Marina"))
 Finishes.apply(venue,maps)
 local crew=get("PitLane").new(scene,c,venue)
@@ -56,6 +59,7 @@ local line=Line.new(c,get("LinePoints"),d)
 local guide,markings=get("TrackFX").new(scene,c,line)
 local samples=get("Samples")
 for k,v in pairs(get("SamplesB")) do samples[k]=v end
+for k,v in pairs(get("SamplesC")) do samples[k]=v end
 local motor=get("Motor").new(get("AudioIds"),samples)
 local builder=factory or Body
 local function buildCar(spec)
@@ -65,6 +69,8 @@ end
 local draw,livery=buildCar()
 local effects=Effects.new(scene)
 local rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]),surfaceField)
+local Wake=get("Wake")
+local wake=Wake.new(rig.root)
 rig.capacity=d.boostSeconds
 local opponents={}
 for i,spec in ipairs(Race.drivers) do
@@ -278,6 +284,7 @@ changeRoute=function(id)
     guide,markings=get("TrackFX").new(scene,c,line)
     rig=Rig.new(d,road,wallField,spawnFrame(c.points[1]),surfaceField)
     rig.capacity=d.boostSeconds
+    wake=Wake.new(rig.root)
     hud=makeHud()
     start("grid")
 end
@@ -480,7 +487,8 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
             elseif peer.gone then car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,dt) end
         end
     end
-    effects(rig.s,cf)
+    effects(rig.s,cf,options.reduce)
+    wake(rig.s,a.wet or 0,options.reduce,dt)
     for i,bot in ipairs(a.bots) do
         local car=opponents[i]
         car.s.brake=bot.braking and 1 or 0
@@ -558,7 +566,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     rays.Enabled=not options.reduce and (a.wet or 0)<.4
     screen(dt,cam,c,a.wet or 0,boostPull,options.reduce)
     options.lastLapHold=a.lastLapAt and elapsed-a.lastLapAt<2.3
-    options.audio=motor(rig.s,tone,options.mute or options.paused,a)
+    options.audio=motor(rig.s,tone,options.mute or options.paused,a,dt,options.camera)
     delay=delay+renderDt
     if delay>=1/30 then
         delay=delay%(1/30)

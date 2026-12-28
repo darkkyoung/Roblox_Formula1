@@ -13,15 +13,17 @@ local function texel(kind,x,y,rand)
         return v,v+1,v+2,255
     elseif kind=="Road" then
         local stripe=math.sin(x*math.pi/64)*math.sin(x*math.pi/8)
-        local value=math.floor(58+noise*38+stripe*8)
-        return value,value+2,value+5,64
+        local chips=noise>.88 and 28 or noise<-.83 and -10 or 0
+        local seam=math.cos(x*math.pi/32+math.sin(y*math.pi/32)*.22)
+        local value=math.floor(52+noise*27+stripe*6+chips+(seam>.992 and -7 or 0))
+        return value,value+2,value+5,86
     elseif kind=="Sea" then
         local ripple=math.sin(y*math.pi/4+math.cos(x*math.pi/32))+.36*math.cos((y+x)*math.pi/16)+.21*noise
         local v=math.floor(83+38*ripple)
         return v,v+45,v+68,100
     end
-    local v=math.floor(115+noise*53)
-    return v-9,v+12,v-47,55
+    local v=math.floor(111+noise*46+10*math.cos(y*math.pi/64))
+    return v-9,v+12,v-47,72
 end
 function F.new()
     local maps={images={}}
@@ -58,7 +60,7 @@ function F.apply(world,maps)
                 -- Joint wedges are rotated onto their sides. Paint the upward triangle.
                 tex.Face=p:IsA("WedgePart") and (p.CFrame.RightVector.Y>0 and Enum.NormalId.Right or Enum.NormalId.Left) or Enum.NormalId.Top
                 tex.ColorMapContent=maps[key]
-                tex.StudsPerTileU=(key=="Sea" and 16 or key=="Turf" and 5 or 3.2)/.28
+                tex.StudsPerTileU=(key=="Sea" and 16 or key=="Turf" and 9 or 3.2)/.28
                 tex.StudsPerTileV=key=="Sea" and 19 or tex.StudsPerTileU
                 tex.Parent=p
             end

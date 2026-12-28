@@ -77,9 +77,9 @@ local function run(kind)
         local c=part.content
         if c.opaque then count=count+c.triangles else assert(not c.object.dead) count=count+c.object.triangles end
     end
-    assert(count==12078)
+    assert(count==18914)
     if kind=="baked" then assert(report.modes.baked==12 and used==0 and peak==20000)
-    else assert(report.modes.fixed==12 and used==12078+12*16 and peak<33000) end
+    else assert(report.modes.fixed==12 and used==18914+12*16 and peak<40000) end
     report:applySurfaces({Weave="CARBON",Slick="TIRE"})
     assert(report.templates.Carbon.TextureContent=="CARBON")
     assert(report.templates.TireF.TextureContent=="TIRE")

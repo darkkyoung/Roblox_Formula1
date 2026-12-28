@@ -4,5 +4,9 @@
   "impact": 0,
   "pit": 0,
   "skid": 0,
-  "rain": 0
+  "rain": 0,
+  "intake": 0,
+  "wind": 0,
+  "road": 0,
+  "shift": 0
 }

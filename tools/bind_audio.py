@@ -4,13 +4,13 @@ import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-KEYS = ("engine", "boost", "impact", "pit", "skid", "rain")
+KEYS = ("engine", "boost", "impact", "pit", "skid", "rain", "intake", "wind", "road", "shift")
 
 
 def bind(place, mapping, out):
     ids = json.loads(mapping.read_text(encoding="utf-8-sig"))
     if not isinstance(ids, dict) or set(ids) != set(KEYS):
-        raise ValueError("Expected all six entries from audio_ids.json")
+        raise ValueError("Expected all ten entries from audio_ids.json")
     for name, value in ids.items():
         if type(value) is not int or not 0 < value < 2**53:
             raise ValueError(f"{name} must be a positive numeric Roblox audio asset ID")
