@@ -428,8 +428,8 @@ function Marina.build(scene,c,world,panel)
         if tone==previous then return end
         previous=tone
         for i,p in ipairs(lights) do
-            local on=tone>0 and math.ceil(i/2)<=math.ceil((4-tone)*5/3)
-            p.Color=Color3.fromHex(tone==4 and "30F5B6" or on and "FF2315" or "381F27")
+            local on=tone>0 and math.ceil(i/2)<=tone
+            p.Color=Color3.fromHex(tone==6 and "30F5B6" or on and "FF2315" or "381F27")
         end
     end
 end

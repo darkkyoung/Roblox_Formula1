@@ -92,6 +92,7 @@ function Motor.new(ids,data)
     local firing,hit,service=false,nil,false
     local volume,pitch,start={},{},{}
     local hitVolume=0
+    local signal=0
     local last,gear,cut,shiftPitch=nil,nil,0,1
     return function(s,tone,muted,race,dt,camera)
         if not ok then return false end
@@ -101,7 +102,7 @@ function Motor.new(ids,data)
         local rpm=math.clamp((s.rpm-3000)/9000,0,1)
         local cab=camera==3
         if last~=s then
-            last,gear,cut=s,s.gear,0
+            last,gear,cut,signal=s,s.gear,0,0
             hit,firing,service=nil,false,false
         end
         start[10]=gear~=s.gear and speed>.07 and not pit and not s.reversing
@@ -128,7 +129,14 @@ function Motor.new(ids,data)
         local terrain=math.max(s.offroad or 0,curb and .59 or 0)
         volume[9]=math.min(.36,(.018+.52*terrain)*math.sqrt(speed))
         pitch[9]=(curb and .57 or s.surface=="Gravel" and 1.16 or .84)+speed*.53
-        volume[10],pitch[10]=.44,shiftPitch
+        -- A short mechanical click per light, with a higher release cue.
+        -- Trigger downstream of the transmission model, so no torque cut.
+        if tone and tone>0 and tone~=signal then
+            start[10]=true
+            shiftPitch=tone==6 and 1.82 or 1.30
+        end
+        signal=tone or 0
+        volume[10],pitch[10]=(signal>0 and signal<6) and .25 or .44,shiftPitch
         firing,hit,service=s.firing,s.impact,pit
         if muted then for i=1,#keys do volume[i]=0 start[i]=false end end
         ok=pcall(play,volume,pitch,start)

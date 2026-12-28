@@ -36,7 +36,7 @@ local function join(p)
         if s.session then
             local r=s.session
             r.start=request[3]+3 r.last=r.start r.time=r.start
-            for _,gate in ipairs(request.gates) do handle(p,"gate",gate[1],gate[2],gate[3],gate[4]) end
+            for _,gate in ipairs(request.gates) do handle(p,"gate",gate[1],gate[2],gate[3],gate[4],gate[5]) end
         end
     end
 end
@@ -74,12 +74,25 @@ local function broadcast(m,cmd,...)
         remote:FireClient(p,cmd,...)
     end end
 end
+-- A later clean finisher can still beat a penalised car. Publish only places
+-- that can no longer be overtaken, or flush immediately when the field is done.
+local function classify(m,force)
+    table.sort(m.pending,function(a,b)
+        if a.time==b.time then return a.order<b.order end
+        return a.time<b.time
+    end)
+    while m.pending[1] and (force or m.remaining==0 or m.pending[1].time<=now()-m.start) do
+        local row=table.remove(m.pending,1)
+        m.places=m.places+1
+        broadcast(m,"place",row.id,m.places,row.time)
+    end
+end
 local function leave(p,s)
     waiting[p]=nil
     local r=s.session
     if r and r.match then
         broadcast(r.match,"left",p.UserId)
-        if not r.complete then r.match.remaining=r.match.remaining-1 end
+        if not r.complete then r.match.remaining=r.match.remaining-1 classify(r.match) end
     end
     s.session=nil
 end
@@ -96,7 +109,7 @@ local function launch()
     end
     if #list<2 then return end
     local start=now()+5
-    local m={list=list,start=start,remaining=#list,places=0}
+    local m={list=list,start=start,remaining=#list,places=0,pending={}}
     matches[m]=true
     for _,p in ipairs(list) do
         local r=ticket(1,7,start)
@@ -113,7 +126,7 @@ handle=function(p,cmd,i,x,z,angle,v)
         if cmd=="begin" and finite(i) and finite(x) and tracks[i] and W.available(x) then u.pending={i,x,t,gates={}}
         elseif cmd=="cancel" then u.pending=nil
         elseif cmd=="gate" and u.pending and #u.pending.gates<20 and finite(i) and finite(x) and finite(z) then
-            table.insert(u.pending.gates,{i,x,z,angle==true})
+            table.insert(u.pending.gates,{i,x,z,angle==true,v})
         end
         return
     end
@@ -154,13 +167,20 @@ handle=function(p,cmd,i,x,z,angle,v)
             if dist>27^2 or (r.steps+1)*r.track.length/count>elapsed*105+32 then return end
             if r.match and (r.lastX-x)^2+(r.lastZ-z)^2>math.min(130,25+110*math.max(.4,t-r.time))^2 then return end
             r.index=i%count+1 r.steps=r.steps+1
-            r.valid=r.valid and angle==true
+            -- Contact is measured on the owning client. Only accept plausible,
+            -- monotone counters. The server alone calculates the time charge.
+            if finite(v) and v%1==0 and v>(r.strikes or 0) and v<=elapsed/.35+1 then r.strikes=v end
+            r.valid=r.valid and angle==true and not r.strikes
             if r.steps==count*r.laps then
                 r.complete=true
+                local penalty=W.penalty(r.strikes or 0)
+                elapsed=elapsed+penalty
                 if r.match then
-                    r.match.places=r.match.places+1
-                    r.match.remaining=r.match.remaining-1
-                    broadcast(r.match,"place",p.UserId,r.match.places,elapsed)
+                    local m=r.match
+                    m.remaining=m.remaining-1
+                    table.insert(m.pending,{id=p.UserId,time=elapsed,order=#m.list-m.remaining})
+                    classify(m)
+                    if penalty>0 then task.delay(penalty+.01,function() classify(m) end) end
                 end
                 local msg=Career.reward(u.data,r.route,r.mode,elapsed,r.valid)
                 u.dirty=true notify(p,u,msg)
@@ -192,6 +212,7 @@ task.spawn(function()
         for m in pairs(matches) do
             if m.remaining<=0 or now()-m.start>210 then
                 if m.remaining>0 then
+                    classify(m,true)
                     broadcast(m,"timeout")
                     for _,p in ipairs(m.list) do
                         local u=users[p]

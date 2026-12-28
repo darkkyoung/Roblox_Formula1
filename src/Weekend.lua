@@ -22,6 +22,7 @@ function W.setup(a,c,opt,profile)
     local mode=a.practice and 0 or opt.mode
     local rule=W.events[mode] or W.events[1]
     a.mode,a.laps,a.field=mode,rule.laps,rule.cars
+    a.strikes,a.timePenalty,a.cleanTime=0,0,0
     a.title=a.practice and "PRACTICE" or rule.name
     a.forecast=opt.weather
     if mode==6 then a.forecast=c.id end
@@ -45,10 +46,12 @@ function W.setup(a,c,opt,profile)
     end
     a.rank=mode==7 and 1 or rule.cars
     for i,b in ipairs(a.bots) do
-        b.compound=a.wet>.5 and 3 or i%2+1
+        b.compound=a.wet>.5 and 3 or b.duel and 1 or i%2+1
         b.stall=48+8.5*(i-1)
         b.wear=0
-        b.fuel=a.fuelLimit
+        -- Alternate the two GP stints. The short-fuel car must combine fuel
+        -- with the first change, while hard-tyre runners can stay out.
+        b.fuel=mode==1 and i==3 and 1.32 or a.fuelLimit
     end
 end
 function W.tune(a,s)
@@ -83,6 +86,54 @@ function W.conditions(a,c,s,dt,travel)
         a.damage=min(1,a.damage+s.impact.strength*(a.profile.perk==3 and .115 or .195))
     end
 end
+-- One excursion is latched until sustained contact. Invalid lap timing is owned by Circuit.
+function W.penalty(strikes)
+    return 3*math.floor(strikes/3)
+end
+function W.limits(a,contact,dt)
+    if not a.rules or a.drill or a.practice or a.finished then return end
+    if contact then
+        a.cleanTime=a.cleanTime+dt
+        if a.cleanTime>=.35 then a.outside=false end
+        return
+    end
+    a.cleanTime=0
+    if a.outside then return end
+    a.outside=true
+    a.strikes=a.strikes+1
+    a.timePenalty=W.penalty(a.strikes)
+    local stage=a.strikes%3
+    a.notice=stage==0 and string.format("LIMITS   +3s   /   TOTAL +%ds",a.timePenalty)
+        or stage==2 and "FINAL WARNING   /   NEXT +3s" or "TRACK LIMITS   /   WARNING 1 OF 2"
+    a.noticeEnd=a.elapsed+2.6
+end
+function W.boxTime(a,plan)
+    local duration=2.45-.12*a.profile.level[6]+(plan.fill and (a.fuelLimit-a.fuel)*.42 or 0)
+        +(plan.repair and 2.25*a.damage or 0)
+    if a.profile.perk==1 then duration=duration*.86 end
+    return duration
+end
+function W.advice(a,c,lap)
+    local remaining=a.practice and 1 or max(0,a.laps-a.progress/c.length)
+    local toLine=1-(a.progress/c.length)%1
+    local nextLaps=a.practice and 1 or max(0,a.laps-lap.lap)
+    local forecast=a.forecast==2 and (a.practice or (lap.lap+.4)/a.laps<.78)
+    local wet=a.forecast==3 or forecast or (a.wet>.55 and a.forecast~=2)
+    local tyre=wet and 3 or nextLaps<=1 and 2 or 1
+    local fill=not a.practice and a.fuel<remaining*(a.profile.perk==2 and .89 or 1.04)+.08
+    local repair=a.damage>=.14
+    local wearRate=({.24,.43,.26+.23*(1-a.wet)})[a.tyre]
+    local worn=a.wear+wearRate*(toLine+min(1,nextLaps))>.63
+    local urgent=fill and a.fuel<toLine+1.1
+    local reason=urgent and "FUEL" or (wet~=(a.tyre==3)) and "WEATHER"
+        or repair and "DAMAGE" or worn and "WEAR" or nil
+    if nextLaps==0 then reason=nil end
+    return {tyre=tyre,fill=fill,repair=repair,reason=reason}
+end
+function W.signal(a,phase,count)
+    if phase=="lights" then return clamp(6-math.ceil(count*5/(a.mode==7 and 5 or 3)),1,5) end
+    return phase=="race" and a.elapsed<.60 and 6 or 0
+end
 local function canEnter(a,lap)
     return not a.drill and (a.rules or a.practice) and a.mode~=7 and not a.pitRun and
         a.servicedLap~=lap.lap and (a.practice or lap.lap<a.laps) and lap.index>=lap.gateCount-4
@@ -108,16 +159,13 @@ function W.enter(a,lap,p,s)
     local stopTime=2*stopDist/limit
     local entry=rampTime+cruiseTime+stopTime
     local plan=a.service
-    local duration=2.45-.12*a.profile.level[6]+(plan.fill and (a.fuelLimit-a.fuel)*.42 or 0)
-        +(plan.repair and 2.25*a.damage or 0)
-    if a.profile.perk==1 then duration=duration*.86 end
+    local duration=W.boxTime(a,plan)
     a.pitRun={x=p.X,z=p.Z,speed=v0,entry=entry,box=duration,
         v0=v0,rampDist=rampDist,rampTime=rampTime,cruiseDist=cruiseDist,cruiseTime=cruiseTime,stopDist=stopDist,stopTime=stopTime,
         exit=4.4,t=0,phase="IN",tyre=plan.tyre,fill=plan.fill,repair=plan.repair}
     a.servicedLap=lap.lap
     a.stops=a.stops+1
     a.ghost=true
-    a.penalty=nil
     return true
 end
 function W.pitAction(a)

@@ -1,3 +1,18 @@
+# PHILAMENT · Breakwater GP 2.4.0
+
+**[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.4.0/dist/Formula-BreakwaterGP-v2.4.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.4.0/dist/Formula-BreakwaterGP-v2.4.0.zip) · [Blender 및 FBX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.4.0/dist/Breakwater-Cars-v2.4.0.zip) · [경기 규칙과 실행 방법](docs/21_BREAKWATER_V240.md)
+
+주행 물리와 조작은 v2.3.0을 유지한다. Studio에서 RBXLX를 열고 F5를 누른 후 Enter로 그랑프리, P로 연습을 시작한다.
+
+- 코너 진입과 주변 차량을 고려한 AI 추월, 접근하는 차에 대한 단일 방어, 피트 작업과 부스터 배분을 추가했다.
+- 레이스에서 네 바퀴가 모두 이탈하면 경고가 누적된다. 3회마다 3초를 가산한다. 연습은 해당 랩만 무효다.
+- I로 예상 정차 시간을 보고 Z로 추천안을 적용한다. T, Y, U로 타이어, 급유, 수리를 조정한다.
+- 출발등 다섯 개와 신호음, 결승 카메라, 보정 시간 기준 포디움을 추가했다.
+
+Lua 모의 경기와 패키지 검사를 거친 시승용 빌드다. Studio 실기와 실제 서버 동시 접속은 미검증이다. [v2.3.0 브랜치](https://github.com/darkkyoung/Roblox_Formula1/tree/release-breakwater-v2.3.0)도 그대로 받을 수 있다.
+
+---
+
 # PHILAMENT · Breakwater GP 2.3.0
 
 **[Studio 시승 · RBXLX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.3.0/dist/Formula-BreakwaterGP-v2.3.0.rbxlx)** · [전체 ZIP](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.3.0/dist/Formula-BreakwaterGP-v2.3.0.zip) · [Blender 및 FBX](https://github.com/darkkyoung/Roblox_Formula1/raw/refs/heads/release-breakwater-v2.3.0/dist/Breakwater-Cars-v2.3.0.zip) · [실행과 오디오 연결](docs/20_BREAKWATER_V230.md)

@@ -130,7 +130,7 @@ local function start(mode)
 end
 link=get("Link").new(remote,players.LocalPlayer,Career,{
     launch=function() start("lights") end,
-    place=function(rank) if a.mode==7 then a.rank=rank end end,
+    place=function(rank,time) if a.mode==7 then a.rank,a.adjustedTime=rank,time end end,
     timeout=function() if a.mode==7 and not link.result then
         a.failed="TIME LIMIT" a.finished=a.elapsed phase="finish" held={}
     end end
@@ -234,7 +234,11 @@ local function press(action,source)
         elseif action=="fuel" then options.load=options.load%3+1 return end
     end
     if (phase=="race" or phase=="practice") and (a.rules or a.practice) and a.mode~=7 and lap.lap<a.laps and not a.pitRun then
-        if action=="tyre" then a.service.tyre=a.service.tyre%3+1 return
+        if action=="strategy" and options.pitMenu then
+            a.service=W.advice(a,c,lap)
+            toast("PIT PLAN SET   /   "..W.tyres[a.service.tyre],1.2)
+            return
+        elseif action=="tyre" then a.service.tyre=a.service.tyre%3+1 return
         elseif action=="fuel" then a.service.fill=not a.service.fill return
         elseif action=="repair" then a.service.repair=not a.service.repair return end
     end
@@ -301,7 +305,7 @@ local function keyboardPause()
     return true
 end
 local keys={W="gas",Up="gas",S="brake",Down="brake",A="left",Left="left",D="right",Right="right",
-    I="pitMenu",O="pause",Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
+    I="pitMenu",Z="strategy",O="pause",Space="boost",LeftControl="boost",RightControl="boost",R="reset",X="new",H="debug",C="camera",
     E="event",Q="track",K="garage",Tab="setup",Y="fuel",N="weather",U="repair",V="reduce",J="perk",L="paint",
     F="flying",One=15,Two=45,Three=90,G="line",T="tyre",B="level",P="practice",Return="race",M="mute"}
 input.InputBegan:Connect(function(t,processed)
@@ -341,7 +345,12 @@ end
 local function simulate(dt)
     if options.paused then return end
     elapsed=elapsed+dt
-    if phase=="grid" or phase=="finish" then return end
+    if phase=="finish" then
+        a.finishAge=(a.finishAge or 0)+dt
+        Race.classify(a,c,rig.s,Traffic.resolve,d)
+        return
+    end
+    if phase=="grid" then return end
     if phase=="lights" then
         if a.mode==7 then count=link.start-workspace:GetServerTimeNow() else count=count-dt end
         if count>0 then return end
@@ -395,9 +404,10 @@ local function simulate(dt)
     local prior,gate,personal=lap.lap,lap.index,lap.best
     lap.trackContact=surfaceField:withinLimits(pos.X,pos.Z,rig.s.heading,rig.wheels,rig.s.delta)
         or W.pitTrackContact(a,lap,pos,rig.s)
+    W.limits(a,lap.trackContact,dt)
     local valid,crossedAt=c.advance(lap,dt,previous.X,previous.Z,pos.X,pos.Z,lap.trackContact)
     if crossedAt then
-        if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid)) end
+        if not a.practice then link:send("gate",gate,pos.X,pos.Z,valid or (lap.lap==prior and lap.valid),a.strikes) end
         Splits.advance(lap.sectors,gate,crossedAt,valid or (lap.lap==prior and lap.valid),a.bestSectors)
     end
     if lap.lap>prior then
@@ -428,10 +438,15 @@ local function simulate(dt)
     wrong=math.abs(rig.velocity)>4 and rig.root.CFrame.LookVector:Dot(V(g.dx,0,g.dz))*rig.velocity< -1.08
     if a.finished then
         phase="finish"
+        a.finishAge=0
+        a.adjustedTime=a.adjustedTime or a.finished+a.timePenalty
+        for _,car in ipairs(opponents) do
+            car.draw(CFrame.new(0,-2000,0),car.s,rig.wheels,0,0)
+        end
         if not remote and not a.failed then
             local clean=true
             for _,row in ipairs(a.records) do if not row.valid then clean=false end end
-            link.note=Career.reward(link.data,c.id,a.mode,a.finished,clean)
+            link.note=Career.reward(link.data,c.id,a.mode,a.adjustedTime,clean)
         elseif a.failed and #a.records<a.laps then link:send("cancel") end
         held={}
         rig.s.firing=false
@@ -478,7 +493,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     if a.mode==7 then
         for i,peer in ipairs(link.peers) do
             local car=opponents[i]
-            if peer.seen and not peer.gone then
+            if peer.seen and not peer.gone and phase~="finish" then
                 local p={x=peer.x,z=peer.z,dx=math.cos(peer.h),dz=math.sin(peer.h)}
                 local dx,dz=peer.x-cf.Position.X/U,peer.z-cf.Position.Z/U
                 if dx*dx+dz*dz>9 and not peer.rank then
@@ -546,7 +561,14 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         view=cf.Position+(front*3.95-cf.RightVector*4.6+V(0,2.05,0))*U
         aim=cf.Position+V(0,.15*U,0)
         target=43
-    elseif phase=="grid" or phase=="finish" then
+    elseif phase=="finish" then
+        local side=cf.RightVector
+        local u=options.reduce and 1 or math.min(1,(a.finishAge or 0)/3.5)
+        u=u*u*(3-2*u)
+        view=cf.Position+(front*(7.2-2.4*u)-side*(3.2+1.8*u)+V(0,2.35-1.15*u,0))*U
+        aim=cf.Position+((front+side)*1.32+V(0,.38,0))*U
+        target=math.clamp(math.deg(2*math.atan(.74*cam.ViewportSize.Y/math.max(1,cam.ViewportSize.X))),43,95)
+    elseif phase=="grid" then
         local side=cf.RightVector
         view=cf.Position+(front*5.05+side*(-4.85+math.sin(elapsed*.33)*.48)+V(0,1.30,0))*U
         local size=cam.ViewportSize
@@ -561,7 +583,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
     cam.CFrame=CFrame.lookAt(view,aim)
     cam.Focus=cf
     cam.FieldOfView=cam.FieldOfView+(target-cam.FieldOfView)*(1-math.exp(-dt*8))
-    local tone=phase=="lights" and math.ceil(count) or phase=="race" and a.elapsed<.6 and 4 or 0
+    local tone=W.signal(a,phase,count)
     if signals then signals(tone) end
     rays.Enabled=not options.reduce and (a.wet or 0)<.4
     screen(dt,cam,c,a.wet or 0,boostPull,options.reduce)
@@ -576,6 +598,7 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         local status
         if options.rolling then status=mobile and "HOLD GAS    /    220 KM/H" or "UP    /    FLYING START    220 KM/H"
         elseif a.pitRun then status=a.pit>0 and string.format("SERVICE   %.1f",a.pit) or "PIT LANE   /   LIMITER"
+        elseif a.noticeEnd and a.elapsed<a.noticeEnd then status=a.notice
         elseif elapsed<expiry then status=message
         elseif trialAngle then status=mobile and "HOLD GAS TO TEST" or "HOLD UP TO TEST"
         elseif options.test then status=nil
@@ -585,10 +608,12 @@ run:BindToRenderStep("FormulaCamera",Enum.RenderPriority.Camera.Value+1,function
         elseif rig.s.wall>0 then status="WALL CONTACT"
         elseif rig.s.impact and rig.s.impact.kind=="car" and rig.s.impact.age<.32 then status="CAR CONTACT"
         elseif lap.trackContact==false then status="TRACK LIMITS   /   INVALID"
-        elseif not lap.valid then status="INVALID LAP"
         elseif not rig.road or (rig.s.offroad or 0)>0 then status="RUNOFF   /   GRIP REDUCED"
         elseif (phase=="race" or phase=="practice") and a.mode~=7 and lap.lap<a.laps and a.servicedLap~=lap.lap
-            and a.progress%c.length>c.length-230 then status="PIT ENTRY   •   AUTO SERVICE"
+            and a.progress%c.length>c.length-380 then
+            local plan=W.advice(a,c,lap)
+            status=plan.reason and ("BOX   /   "..plan.reason.."   •   "..W.tyres[plan.tyre].."   [I]") or "PIT ENTRY   •   AUTO SERVICE"
+        elseif not lap.valid then status="INVALID LAP"
         elseif a.wear>=.8 then status="TYRES WORN   •   PIT"
         elseif a.rules and a.fuel<=.4 then status=lap.lap<a.laps and "LOW FUEL    /    BOX THIS LAP" or "LOW FUEL"
         elseif a.draft then status="SLIPSTREAM"

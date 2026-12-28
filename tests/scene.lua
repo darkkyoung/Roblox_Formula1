@@ -159,7 +159,7 @@ local function layout(width,height,outfile)
         assert(g.x>t.x+t.w and g.y+g.h<c.y and c.x>m.x+m.w)
         if input.KeyboardEnabled then assert(t.w<=252*.94+.01 and g.w<=294*.94+.01) end
     else
-        assert(panels.MainMenu or panels.RaceSettings)
+        assert(panels.MainMenu or panels.RaceSettings or panels.RaceResult)
     end
 end
 if arg[2]=="harbor" then
@@ -280,6 +280,12 @@ key("T",true) key("B",true) key("Return",true) frames()
 assert(not session.hard and session.pro and #session.bots==5)
 for i=1,190 do run.PreSimulation.call(1/60) end
 assert(session.elapsed>0)
+key("I",true) frames()
+key("Z",true) frames()
+assert(session.service.fill==false and not session.service.repair)
+key("Y",true) frames()
+assert(session.service.fill)
+key("I",true) frames()
 layout(1920,1080) layout(1366,768) layout(1024,768) layout(1440,900)
 print("PASS | stopwatch above standings, separated corner panels at four desktop sizes")
 key("X",true) key("P",true) frames()
@@ -440,6 +446,11 @@ for i=1,60*300 do
 end
 run.draw(1/30)
 assert(session.finished and refills==3 and session.rank>=1 and session.rank<=6)
+assert(session.strikes>=1)
+for frame=1,180 do run.PreSimulation.call(1/60) run.draw(1/60) end
+assert(session.final and session.final[session.rank].you)
+layout(1024,768) layout(1430,690)
+print("PASS | strategy recommendation + manual override, classification, podium and finish camera")
 local sum=0
 for _,entry in ipairs(session.records) do sum=sum+entry.time end
 assert(math.abs(sum-session.finished)<.001)

@@ -49,3 +49,12 @@ assert(mix(s,0,false,a) and sounds[10].plays==2 and sounds[10].PlaybackSpeed<1)
 assert(mix(s,0,true,a))
 for _,sound in ipairs(sounds) do assert(sound.Volume==0) end
 print("PASS | ten packed clips, live mixer mock, RPM, boost, impact, skid, pit, rain, mute")
+
+local ticks=sounds[10].plays
+for stage=1,6 do
+    assert(mix(s,stage,false,a) and mix(s,stage,false,a))
+    assert(sounds[10].plays==ticks+stage)
+end
+assert(mix(s,0,false,a) and mix(s,1,true,a) and mix(s,1,false,a))
+assert(sounds[10].plays==ticks+6)
+print("PASS | single start cue per phase, no replay on unmute")

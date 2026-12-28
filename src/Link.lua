@@ -47,13 +47,13 @@ function Link.new(remote,player,career,callbacks)
                 callbacks.launch()
             elseif cmd=="timeout" then callbacks.timeout()
             elseif cmd=="place" and key==player.UserId then
-                self.result=x callbacks.place(x)
+                self.result=x callbacks.place(x,z)
             else
                 for _,b in ipairs(self.peers) do
                     if b.id==key then
                         if cmd=="pose" then b.tx,b.tz,b.th,b.speed,b.steps=x,z,h,v,gates b.seen=true
                         elseif cmd=="left" then b.gone=true
-                        elseif cmd=="place" then b.rank=x end
+                        elseif cmd=="place" then b.rank,b.time=x,z end
                     end
                 end
             end

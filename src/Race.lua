@@ -112,22 +112,32 @@ local function openLane(a,c,b,lead,lane)
         if o~=b and o~=lead and not o.finish and not o.absent then
             local dist=gap(c,b,o)
             local future=dist+.55*(o.speed-b.speed)
-            if min(abs(dist),abs(future))<8.5 and abs(o.lane+.32*o.lat-lane)<2.65 then return false end
+            if (min(abs(dist),abs(future))<8.5 or dist*future<0)
+                and (abs(o.lane+.32*o.lat-lane)<2.65 or abs(o.lane-lane)<2.65) then return false end
         end
     end
     return true
 end
+-- Look through the braking zone and prefer the inside of the next meaningful bend.
+local function inside(c,b)
+    for i=1,4 do
+        local _,_,curve=plan(c,b.progress+i*clamp(b.speed*.5,16,36))
+        if abs(curve)>.004 then return curve>0 and 1 or -1 end
+    end
+    return 0
+end
 local function decide(a,c,b)
+    local threat,rear=nil,36
     local closest,front,sideCar,sideGap,blocked=1e4,nil,nil,9,false
     b.limit=100
     b.tow=false
-    if b.service then
-        b.pass,b.neighbour=nil,nil
+    if b.service or b.leaving then
+        b.pass,b.neighbour,b.cover=nil,nil,nil
         return
     end
     if b.pass then
         local g=gap(c,b,b.pass)
-        if g< -7 or g>49 or b.pass.finish or b.pass.absent then
+        if g< -7 or g>(b.duel and 66 or 49) or b.pass.finish or b.pass.absent then
             if g< -7 and g> -15 then b.passes=b.passes+1 end
             b.pass=nil
         end
@@ -137,6 +147,10 @@ local function decide(a,c,b)
         if o~=b and not o.finish and not o.absent then
             local dist=gap(c,b,o)
             local lateral=o.lane-b.lane
+            if a.rules and dist<0 and -dist<rear and not o.service and not o.leaving
+                and o.progress<b.progress and o.speed>b.speed+1.5 and b.speed>24 then
+                threat,rear=o,-dist
+            end
             if dist>5 and dist<32 and abs(lateral)<2.1 and b.speed>25 then b.tow=true end
             if dist>0 and dist<closest and dist<clamp(15+1.12*(b.speed-o.speed),14,47) then
                 -- A clear lane now may cross the lead car at the apex.
@@ -162,11 +176,15 @@ local function decide(a,c,b)
     if front and not b.pass and (b.duel and b.speed>=front.speed-2 or b.speed-front.speed>1.1 or closest<9) then
         local direction=front.lane>b.lane and -1 or 1
         if abs(front.lane-b.lane)<.28 then direction=front.lane>0 and -1 or 1 end
+        local apex,best=inside(c,b),-math.huge
         for _,sign in ipairs({direction,-direction}) do
             local lane=front.lane+sign*3.04
-            if openLane(a,c,b,front,lane) then
-                b.pass,b.passSide=front,sign
-                break
+            local forecast=lane+clamp(front.lat*.35,-1.1,1.1)
+            local score=sign*apex*1.6-abs(lane-b.lane)*.26-abs(forecast)*.09
+            if score>best and openLane(a,c,b,front,lane)
+                and (not a.rules or openLane(a,c,b,front,forecast)) then
+                b.pass,b.passSide,best=front,sign,score
+                if not a.rules then break end
             end
         end
     end
@@ -174,6 +192,21 @@ local function decide(a,c,b)
         local loss=b.pass and 4.9 or 8.2
         local braking=math.max(0,closest-loss)
         b.limit=max(0,min(front.speed+(closest-loss)*2.05,sqrt(front.speed^2+38*braking)))
+    end
+    -- One fixed move per challenge. Do not reactively weave at overlap.
+    if b.cover and (b.pass or front or sideCar or a.elapsed>=b.holdUntil
+        or b.cover.absent or b.cover.finish or gap(c,b,b.cover)>-8
+        or not openLane(a,c,b,b.cover,b.coverLane)) then b.cover=nil end
+    if b.mark and (b.mark.absent or b.mark.finish or abs(gap(c,b,b.mark))>42) then b.mark=nil end
+    if threat and not b.mark and not b.pass and not front and not sideCar and rear>12
+        and a.elapsed>(b.cooldown or 3) and rear/(threat.speed-b.speed)>1 then
+        local sign=inside(c,b)
+        if sign==0 then sign=threat.lane<0 and -1 or 1 end
+        local lane=clamp(b.lane+clamp(sign*3.6-b.lane,-2.9,2.9),-5.5,5.5)
+        if openLane(a,c,b,nil,lane) then
+            b.cover,b.mark,b.coverLane=threat,threat,lane
+            b.holdUntil,b.cooldown=a.elapsed+1.35,a.elapsed+4.5
+        end
     end
     b.neighbour=sideCar
 end
@@ -183,7 +216,7 @@ local function drive(a,c,b,dt,now)
     local preview=clamp(4+old*.20,4,17)
     local nextLane,upcoming=plan(c,dist+preview)
     local _,future=plan(c,dist+max(38,old*1.16))
-    local target=nextLane*b.reach
+    local target=b.cover and b.coverLane or nextLane*b.reach
     if b.pass then
         -- Stay on the selected side until our rear wing clears the other car.
         local boundary=b.pass.lane+b.passSide*3.04
@@ -198,19 +231,29 @@ local function drive(a,c,b,dt,now)
     end
     target=clamp(target,-5.85,5.85)
     if b.compound and a.laps>1 then
-        local wet=a.wet>.5
-        local rest=(c.length-dist%c.length)
-        local wants=b.wear>.49 or ((b.compound==3)~=wet)
-        if not b.service and wants and rest<220 and rest>142 and dist<(a.laps-1)*c.length then
-            b.service,b.pass,b.limit=true,nil,100
+        local rest=c.length-dist%c.length
+        if not b.service and rest<220 and rest>142 and dist<(a.laps-1)*c.length then
+            local lap=math.floor(dist/c.length)+1
+            local left=a.laps-lap
+            local wet=a.forecast==3 or (a.forecast==2 and (lap+.4)/a.laps<.78) or (a.wet>.55 and a.forecast~=2)
+            local worn=b.wear+(b.compound==2 and .40 or .20)*(1+rest/c.length)>.69
+            local undercut=(b.pass or b.tow) and b.wear>.17 and left==2 and b.spec.pace>=1 and not wet
+            local low=b.fuel<left+rest/c.length+.04
+            if low or worn or undercut or ((b.compound==3)~=wet) then
+                b.service,b.pass,b.cover,b.limit=true,nil,nil,100
+                b.nextTyre=wet and 3 or left==1 and 2 or 1
+                b.refill=low
+                b.strategy=low and "fuel" or ((b.compound==3)~=wet) and "weather" or undercut and "undercut" or "wear"
+            end
         end
         if b.service then
             target=rest>162 and 5.65 or 11.55
             if rest<=b.stall then
-                b.box=(b.box or 2.85)-dt
+                b.box=(b.box or (2.45+(b.refill and .42*(a.fuelLimit-b.fuel) or 0)))-dt
                 b.speed,b.lat,b.firing,b.braking=0,0,false,true
                 if b.box<=0 then
-                    b.box,b.service,b.wear,b.compound,b.fuel=nil,nil,0,wet and 3 or 1,a.fuelLimit
+                    b.box,b.service,b.wear,b.compound,b.fuel=nil,nil,0,b.nextTyre,b.refill and a.fuelLimit or b.fuel
+                    b.stops=(b.stops or 0)+1
                     b.leaving=true
                 end
                 return
@@ -228,10 +271,12 @@ local function drive(a,c,b,dt,now)
     local pace=(b.duel and (a.pro and 1.09 or .99) or (a.pro and .969 or .797))*b.spec.pace
     local desired=min(base*pace,b.limit)
     if error>2.2 and abs(curvature)>.005 then desired=desired*(1-min(.13,.019*(error-2.2))) end
-    local charge=not b.service and b.boost>0 and old>31 and (future>old+4 or b.duel and b.pass and upcoming>65) and (b.duel and desired>old-1 or desired>old+1.1) and upcoming>58
-        and (b.pass or future>68 or dist%c.length>c.length-240)
+    -- Save the last second for a fight or the run to the line.
+    local reserve=a.rules and not b.pass and not b.cover and dist%c.length<c.length-360 and 1 or 0
+    local charge=not b.service and not b.leaving and b.boost>reserve and old>31 and (future>old+4 or b.duel and b.pass and upcoming>65) and (b.duel and desired>old-1 or desired>old+1.1) and upcoming>58
+        and (b.pass or b.cover or future>68 or dist%c.length>c.length-240)
     b.firing=charge
-    local use=charge and min(dt,b.boost) or 0
+    local use=charge and min(dt,b.boost-reserve) or 0
     b.boost=b.boost-use
     local cap=charge and 348/3.6 or 318/3.6
     accel=accel*(1+.35*use/dt)*(b.tow and 1.17 or 1)
@@ -366,5 +411,41 @@ function Race.tick(a,c,lap,pos,s,dt,travel)
     end
     a.rank=rank
     a.finished=finish
+end
+-- Continue the race off-camera after the flag in bounded slices. Use the same
+-- path follower and contact solver. Never extrapolate a podium from track distance.
+function Race.classify(a,c,s,resolve,d)
+    if a.final or not a.finished or a.failed or a.mode==7 then return end
+    a.adjustedTime=a.finished+a.timePenalty
+    local sim=a.afterFlag
+    if not sim then
+        sim={bots=a.bots,elapsed=a.elapsed,player={},progress=a.progress,decision=0,contacts=0,
+            rules=true,pro=a.pro,wet=a.wet,forecast=a.forecast,laps=a.laps,
+            bestSectors={},fuelLimit=a.fuelLimit}
+        a.afterFlag=sim
+    end
+    for step=1,64 do
+        local done=0
+        for _,b in ipairs(sim.bots) do if b.finish then done=done+1 end end
+        if done==#sim.bots or (done>=2 and sim.elapsed>=a.adjustedTime) or sim.elapsed>a.adjustedTime+180 then
+            local rows={{name="YOU",time=a.adjustedTime,you=true}}
+            for _,b in ipairs(sim.bots) do
+                if b.finish and not b.out then
+                    rows[#rows+1]={name=b.spec.name,time=b.finish}
+                end
+            end
+            table.sort(rows,function(x,y)
+                if x.time==y.time then return (not x.you and (y.you or x.name<y.name)) end
+                return x.time<y.time
+            end)
+            for i,row in ipairs(rows) do if row.you then a.rank=i end end
+            a.final,a.afterFlag=rows,nil
+            return
+        end
+        Race.move(sim,c,s,0,0,1/60,1/60,true)
+        sim.ghost=true
+        resolve(sim,c,d,s,0,0)
+        sim.elapsed=sim.elapsed+1/60
+    end
 end
 return Race

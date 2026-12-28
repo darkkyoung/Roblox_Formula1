@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 OUT = Path('dist')
-NAME = "Formula-BreakwaterGP-v2.3.0"
+NAME = "Formula-BreakwaterGP-v2.4.0"
 OUT.mkdir(exist_ok=True)
 lua = which('texlua') or which('lua5.3') or 'lua'
 subprocess.run([lua, 'tests/bench.lua'], check=True)
@@ -17,7 +17,7 @@ subprocess.run([lua, 'tests/race.lua'], check=True)
 subprocess.run([lua, 'tests/line.lua'], check=True)
 subprocess.run([lua, 'tests/telemetry.lua'], check=True)
 subprocess.run([lua, 'tests/contacts.lua'], check=True)
-for suite in ('weekend','server','audio','regress21','presentation22','mesh_budget23','pit_auto23','limits222','presentation23'):
+for suite in ('weekend','server','audio','regress21','presentation22','mesh_budget23','pit_auto23','limits222','presentation23','racing24'):
     subprocess.run([lua, f'tests/{suite}.lua'], check=True)
 # Replay against the preserved release rather than a second copy of its speed math.
 baseline = ET.parse(OUT/'Formula-BreakwaterGP-v1.6.1.rbxlx')
@@ -144,7 +144,7 @@ for path in Path('src').glob('*.lua'):
 assert len({x.get('referent') for x in parsed.iter('Item')})==len(list(parsed.iter('Item')))
 assert len(list(parsed.findall(".//Item[@class='Part']")))>=90
 assert {"MeshData1","MeshData2","MeshData3","MeshData4","Materials","Wake","SamplesC","MeshFactory"} <= {m.findtext("Properties/string") for m in parsed.findall(".//Item[@class='ModuleScript']")}
-guide=Path('docs/20_BREAKWATER_V230.md')
+guide=Path('docs/21_BREAKWATER_V240.md')
 def archive(filename,entries):
     with zipfile.ZipFile(filename,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for name,data in entries.items():
@@ -158,7 +158,7 @@ def archive(filename,entries):
     print('PASS |',filename,filename.stat().st_size,'bytes')
 print('PASS |',place,place.stat().st_size,'bytes')
 assets={str(p):p.read_bytes() for p in (Path("assets/Formula23.blend"),Path("assets/Formula23.fbx"),Path("tools/install_meshes.lua"),Path("tools/model_formula.py"),Path("docs/Car-v23.jpg"),Path("docs/Car-v23-front.jpg"))}
-archive(OUT/'Breakwater-Cars-v2.3.0.zip',assets)
+archive(OUT/'Breakwater-Cars-v2.4.0.zip',assets)
 archive(OUT/(NAME+'.zip'),{place.name:place.read_bytes(),guide.name:guide.read_bytes(),
         **{str(p):p.read_bytes() for p in sorted(Path("audio").glob("*.ogg"))},
         **{str(p):p.read_bytes() for p in (Path("tools/audio_ids.json"),Path("tools/bind_audio.py"))},

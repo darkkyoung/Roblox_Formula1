@@ -143,20 +143,46 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
     for i=1,3 do goals[i]=label(contracts,15,14+25*i,304,24,"",15,white,mono) end
     label(contracts,15,116,302,23,"Clean run   /   +350 CR   +35 XP each",14,dim)
     local paint=action(contracts,15,151,300,42,"","paint")
-    local result=panel(30,0,388,376,0,.5,.035)
-    box(result,0,0,7,376,mint,0,3)
-    local resultName=label(result,25,18,334,22,"BREAKWATER     /     FINISH",14,mint)
+    local result=panel(30,0,388,492,0,.5,.035)
+    result.Name="RaceResult"
+    box(result,0,0,6,492,mint,0,3)
+    for i=0,9 do
+        for j=0,1 do box(result,294+i*7,20+j*7,7,7,(i+j)%2==0 and white or "303D4E") end
+    end
+    local ribbon=panel(0,0,348,57,.5,.115,.03)
+    ribbon.Name="FinishRibbon"
+    ribbon.Visible=false
+    for _,offset in ipairs({7,296}) do
+        for x=0,2 do for y=0,2 do
+            box(ribbon,offset+x*15,6+y*15,15,15,(x+y)%2==0 and white or "283748")
+        end end
+    end
+    label(ribbon,55,3,238,51,"FINISH",28,white,heavy,center)
+    local podium={}
+    for i,x in ipairs({136,25,248}) do
+        local h=({97,80,67})[i]
+        local tile=box(result,x,399-h,109,h,"203040",0,4)
+        local tint=({"FFD065","D7E7F0","F49761"})[i]
+        box(tile,0,0,109,3,tint)
+        label(tile,0,6,109,18,"P"..i,14,tint,heavy,center)
+        podium[i]={tile=tile,x=x,h=h,name=label(tile,0,23,109,21,"",16,white,heavy,center),
+            time=label(tile,0,43,109,20,"",14,dim,mono,center)}
+    end
+    local resultName=label(result,25,18,264,22,"BREAKWATER     /     FINISH",14,mint)
     local place=label(result,24,43,340,54,"",32,white,heavy)
     local total=label(result,25,101,336,27,"",20,white,mono)
+    local raw=label(result,25,128,336,18,"",13,dim,mono)
     local times={}
     for i=1,3 do times[i]=label(result,25,118+i*30,340,26,"",17,dim,mono) end
     local record=label(result,25,248,340,24,"",16,mint,mono)
     local prize=label(result,25,271,340,22,"",13,white,mono)
-    action(result,25,297,203,52,touch and "RACE AGAIN" or "RACE AGAIN    [ENTER]","race",true)
-    action(result,236,297,128,52,touch and "GRID" or "GRID    [X]","new")
-    local lights=panel(0,0,273,94,.5,.19,.08)
+    action(result,25,416,203,52,touch and "RACE AGAIN" or "RACE AGAIN    [ENTER]","race",true)
+    action(result,236,416,128,52,touch and "GRID" or "GRID    [X]","new")
+    local lights=panel(0,0,312,96,.5,.19,.055)
+    lights.Name="StartSequence"
+    local intro=label(lights,0,64,312,24,"",14,white,heavy,center)
     local bulbs={}
-    for i=1,3 do bulbs[i]=box(lights,25+(i-1)*79,16,61,61,"394953",0,31) end
+    for i=1,5 do bulbs[i]=box(lights,19+(i-1)*57,12,46,46,"394953",0,23) end
     -- Leave the centreline and rear wing clear, including on short screens.
     local top=racePanel(20,16,252,108,0,0,.14)
     top.Name="LapTiming"
@@ -182,6 +208,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             name=label(bg,44,0,110,27,"",15,white,heavy),gap=label(bg,150,0,81,27,"",15,white,mono,right)}
         rows[i].name.TextTruncate=Enum.TextTruncate.AtEnd
     end
+    local limits=label(title,12,0,228,21,"",14,orange,mono)
     local cp=label(title,12,39,228,23,"",15,dim,mono)
     local test=panel(18,16,268,150,0,0,.08)
     box(test,0,0,5,150,orange)
@@ -291,6 +318,8 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
     local pitHint=label(management,12,55,230,21,"",13,dim,mono)
     local compoundPick=action(management,11,81,104,29,"","tyre")
     local topOff=action(management,121,81,121,29,"","fuel")
+    local apply=action(management,11,150,231,30,"","strategy",true)
+    apply.TextSize=13
     local fix=action(management,11,115,231,28,"","repair")
     local pitPanel=panel(0,-43,327,133,.5,1,.04)
     label(pitPanel,14,9,298,26,"PIT CREW     /     WHEEL GUN",16,white,heavy,center)
@@ -356,7 +385,8 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         home.Visible=phase=="grid" and not garage.Visible and not menu.Visible
         lab.Visible=menu.Visible and options.drills==true
         result.Visible=phase=="finish"
-        lights.Visible=phase=="lights"
+        ribbon.Visible=result.Visible and not a.failed and not options.reduce and (a.finishAge or 0)<1.65
+        lights.Visible=active and W.signal(a,phase,count)>0
         for _,v in ipairs(raceOnly) do v.Visible=active end
         test.Visible=active and options.test~=nil
         top.Visible=active and not test.Visible
@@ -365,7 +395,7 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         if keys then keys.Visible=active and not test.Visible and (not state.running or debug) end
         posPanel.Visible=active and not options.test
         textPanel.Visible=top.Visible and debug
-        hint.Visible=active and phase~="lights" and message~=nil
+        hint.Visible=active and not lights.Visible and message~=nil
         info.Text=message or ""
         management.Visible=posPanel.Visible and not debug and a.mode~=7 and options.pitMenu==true
         local pit=a.pitRun
@@ -438,10 +468,35 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             return
         end
         if result.Visible then
-            resultName.Text=c.title.."    /    "..a.title
-            place.Text=a.failed or (a.mode==7 and not link.result and "CHECKING TIME") or (a.field==1 and "COMPLETE" or a.rank==1 and "VICTORY" or string.format("P%d   /   %d",a.rank,a.field))
+            local age=a.finishAge or 0
+            if ribbon.Visible then
+                local slide=math.max(0,1-age/.21,(age-1.40)/.25)
+                ribbon.Position=UDim2.new(.55,0,.115,-slide*slide*(size.Y*.115+64))
+            end
+            raw.Text=a.timePenalty>0 and ("ON TRACK   "..timer(a.finished).."   /   PENALTY INCLUDED") or ""
+            local board=a.final or {}
+            if a.mode==7 then
+                if link.result then board[link.result]={name="YOU",you=true,time=a.adjustedTime} end
+                for _,b in ipairs(link.peers) do
+                    if b.rank then board[b.rank]={name=string.sub(b.name,1,(utf8.offset(b.name,8) or (#b.name+1))-1),time=b.time} end
+                end
+            end
+            for i,pod in ipairs(podium) do
+                local row=board[i]
+                local rise=options.reduce and 0 or math.clamp(1-(age-.23*(4-i))/.22,0,1)
+                pod.tile.Position=UDim2.fromOffset(a.field==2 and (i==1 and 86 or 198) or pod.x,399-pod.h+11*rise*rise)
+                pod.tile.Visible=row~=nil and (options.reduce or age>.23*(4-i))
+                if row then
+                    pod.name.Text=row.name
+                    pod.name.TextColor3=color(row.you and mint or white)
+                    pod.time.Text=timer(row.time)
+                end
+            end
+            resultName.Text=c.title.."   /   FINISH"
+            place.Text=a.failed or (a.mode~=7 and not a.final and "CHEQUERED FLAG") or (a.mode==7 and not link.result and "CHECKING TIME") or (a.field==1 and "COMPLETE" or a.rank==1 and "VICTORY" or string.format("P%d   /   %d",a.rank,a.field))
             prize.Text=link.note or (a.failed and "Try another run" or a.mode==7 and not link.result and "Waiting for server" or "FINISH REGISTERED")
-            total.Text="TOTAL   "..timer(a.finished)
+            total.Text="TOTAL   "..timer(a.adjustedTime or a.finished)..(a.timePenalty>0 and ("   +"..a.timePenalty.."s") or "")
+            total.TextColor3=color(a.timePenalty>0 and "FFC765" or white)
             for i=1,3 do
                 local entry=a.records[i]
                 times[i].Text=entry and string.format("LAP %d   %s   %s",i,timer(entry.time),entry.valid and "" or "INVALID") or ""
@@ -450,7 +505,10 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             return
         end
         if lights.Visible then
-            for i,v in ipairs(bulbs) do v.BackgroundColor3=color(i<=4-math.ceil(count) and "FF452F" or "394953") end
+            local stage=W.signal(a,phase,count)
+            for i,v in ipairs(bulbs) do v.BackgroundColor3=color(stage==6 and mint or i<=stage and "FF3527" or "394953") end
+            intro.Text=stage==6 and "GO" or string.format("%s    /    P%d    /    %d LAP%s",c.title,a.rank,a.laps,a.laps==1 and "" or "S")
+            intro.TextColor3=color(stage==6 and mint or white)
         end
         raceTitle.Text=a.practice and "PRACTICE" or ({"GP","TIME","DUEL","KNOCKOUT","GATES","CUP","LIVE"})[a.mode]
         if test.Visible then
@@ -462,7 +520,12 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
         end
         local order=standings(a,link)
         local countRows=a.practice and 0 or math.min(#order,6)
-        title.Size=UDim2.fromOffset(252,a.practice and 69 or 44+29*countRows)
+        limits.Visible=(a.strikes or 0)>0
+        if limits.Visible then
+            limits.Position=UDim2.fromOffset(12,40+29*countRows)
+            limits.Text=string.format("LIMITS  %d/3     PEN  +%ds",a.strikes%3,a.timePenalty)
+        end
+        title.Size=UDim2.fromOffset(252,a.practice and 69 or 44+29*countRows+(limits.Visible and 22 or 0))
         cp.Visible=a.practice
         for i,row in ipairs(rows) do
             local v=order[i]
@@ -484,7 +547,13 @@ function Hud.new(c,player,touch,button,W,Career,Intervals)
             elseif state.lap>=a.laps and a.laps>1 then pitHint.Text="FINAL LAP   /   PIT CLOSED" end
             local ready=state.lap<a.laps and not pit
             compoundPick.Visible=ready topOff.Visible=ready fix.Visible=ready
-            management.Size=UDim2.fromOffset(254,ready and 152 or 81)
+            management.Size=UDim2.fromOffset(254,ready and 190 or 81)
+            apply.Visible=ready
+            if ready then
+                local tip=W.advice(a,c,state)
+                pitHint.Text=string.format("%s   /   BOX %.2fs",tip.reason or "OPTIONAL",W.boxTime(a,a.service))
+                apply.Text=(touch and "USE  " or "Z   USE  ")..W.tyres[tip.tyre]..(tip.fill and " + FUEL" or "")..(tip.repair and " + FIX" or "")
+            end
             compoundPick.Text=(touch and "" or "T  ")..W.tyres[a.service.tyre]
             topOff.Text=(touch and "" or "Y  ")..(a.service.fill and "REFUEL" or "NO FUEL")
             fix.Text=(touch and "" or "U  /  ")..(a.service.repair and "REPAIR DAMAGE" or "SKIP REPAIR")

@@ -91,3 +91,35 @@ end
 end
 assert(math.abs(db.u17.best["2-3"]-.8*#route.gates*2)<.0001)
 print("PASS | server clock excludes solo pause, second course reward saved")
+
+-- A driver one second behind a penalised car should receive P1.
+local first,second=player(71),player(72)
+local results={}
+local fire=remote.FireClient
+function remote:FireClient(who,cmd,...)
+    if cmd=="place" and who==second then results[#results+1]={...} end
+    fire(self,who,cmd,...)
+end
+send(first,"begin",1,7) send(second,"begin",1,7)
+now=now+1.5
+scheduled[#scheduled]()
+now=first.start[1]
+for i,g in ipairs(C.gates) do
+    now=now+.85
+    for _,driver in ipairs({first,second}) do
+        if i==#C.gates and driver==second then
+            assert(#results==0)
+            now=now+1
+        end
+        send(driver,"pose",0,g.x,g.z,0,44)
+        local count=driver==first and math.min(i,3) or 0
+        if i==10 then count=0 end
+        send(driver,"gate",i,g.x,g.z,count==0,count)
+    end
+end
+assert(#results==2 and results[1][1]==72 and results[2][1]==71 and results[2][2]==2)
+assert(math.abs(results[2][3]-results[1][3]-2)<.0001)
+now=now+3.1
+scheduled[#scheduled]()
+assert(#results==2)
+print("PASS | live corrected order, monotone strikes, no duplicate delayed place")
